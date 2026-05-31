@@ -20,9 +20,11 @@ import { motion, AnimatePresence } from "motion/react";
 interface CalendarViewProps {
   userProfile: any;
   tasks: Task[];
+  language?: "vi" | "en";
+  theme?: string;
 }
 
-export default function CalendarView({ userProfile, tasks }: CalendarViewProps) {
+export default function CalendarView({ userProfile, tasks, language = "vi", theme = "indigo-modern" }: CalendarViewProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isCtxOpen, setIsCtxOpen] = useState(false);
   const [ctxDate, setCtxDate] = useState("");

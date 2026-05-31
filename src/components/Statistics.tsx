@@ -4,9 +4,11 @@ import { BarChart3, CheckSquare, ListTodo, Award, PieChart, Timer, Sparkles } fr
 
 interface StatisticsProps {
   tasks: Task[];
+  language?: "vi" | "en";
+  theme?: string;
 }
 
-export default function Statistics({ tasks }: StatisticsProps) {
+export default function Statistics({ tasks, language = "vi", theme = "indigo-modern" }: StatisticsProps) {
   // 1. Overall aggregations
   const totalCount = tasks.length;
   const completedTasks = tasks.filter(t => t.completed);

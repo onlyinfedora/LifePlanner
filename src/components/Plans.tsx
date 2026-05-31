@@ -29,9 +29,11 @@ import { motion, AnimatePresence } from "motion/react";
 interface PlansProps {
   userProfile: any;
   tasks: Task[];
+  language?: "vi" | "en";
+  theme?: string;
 }
 
-export default function Plans({ userProfile, tasks }: PlansProps) {
+export default function Plans({ userProfile, tasks, language = "vi", theme = "indigo-modern" }: PlansProps) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
 
@@ -103,18 +105,23 @@ export default function Plans({ userProfile, tasks }: PlansProps) {
   };
 
   const handleToggleDay = (day: string) => {
+    let nextRepeats: string[];
     if (selectedRepeats.includes(day)) {
-      setSelectedRepeats(selectedRepeats.filter(d => d !== day));
+      nextRepeats = selectedRepeats.filter(d => d !== day);
     } else {
-      setSelectedRepeats([...selectedRepeats, day]);
+      nextRepeats = [...selectedRepeats, day];
     }
+    setSelectedRepeats(nextRepeats);
+    setRecurrenceType(nextRepeats.length > 0 ? "weekly" : "none");
   };
 
   const handleSelectAllWeek = () => {
     if (selectedRepeats.length === DAYS_OF_WEEK_VI.length) {
       setSelectedRepeats([]);
+      setRecurrenceType("none");
     } else {
       setSelectedRepeats([...DAYS_OF_WEEK_VI]);
+      setRecurrenceType("weekly");
     }
   };
 
@@ -691,54 +698,55 @@ export default function Plans({ userProfile, tasks }: PlansProps) {
 
                 {/* Recurrence generator system: ONLY active when creating a new task */}
                 {!editingTask && (
-                  <div className="border-t border-slate-100 dark:border-slate-700 pt-3">
-                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-455 uppercase mb-1">Tần suất lặp lại</label>
-                    <select
-                      value={recurrenceType}
-                      onChange={(e) => setRecurrenceType(e.target.value as any)}
-                      className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
-                    >
-                      <option value="none" className="text-slate-900 bg-white">Không lặp</option>
-                      <option value="daily" className="text-slate-900 bg-white">Hàng ngày (Daily)</option>
-                      <option value="weekly" className="text-slate-900 bg-white">Hàng tuần (Weekly)</option>
-                      <option value="monthly" className="text-slate-900 bg-white">Hàng tháng (Monthly)</option>
-                      <option value="yearly" className="text-slate-900 bg-white">Hàng năm (Yearly)</option>
-                    </select>
-
-                    {/* Specific Day selector for Weekly recurrence */}
-                    {recurrenceType === "weekly" && (
-                      <div className="mt-3 bg-slate-50 dark:bg-slate-700/30 p-3 rounded-2xl border border-slate-100 dark:border-slate-750">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-450">Chọn ngày trong tuần lặp</span>
+                  <div className="border-t border-slate-100 dark:border-slate-700 pt-4">
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-455 uppercase mb-2">Tần suất lặp lại (Chọn thứ)</label>
+                    <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 bg-slate-50 dark:bg-slate-750 p-2 rounded-2xl border border-slate-100 dark:border-slate-700/60">
+                      {[
+                        { label: "T2", fullName: "Thứ 2" },
+                        { label: "T3", fullName: "Thứ 3" },
+                        { label: "T4", fullName: "Thứ 4" },
+                        { label: "T5", fullName: "Thứ 5" },
+                        { label: "T6", fullName: "Thứ 6" },
+                        { label: "T7", fullName: "Thứ 7" },
+                        { label: "CN", fullName: "Chủ nhật" },
+                      ].map((item) => {
+                        const isSel = selectedRepeats.includes(item.fullName);
+                        return (
                           <button
+                            key={item.label}
                             type="button"
-                            onClick={handleSelectAllWeek}
-                            className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                            onClick={() => handleToggleDay(item.fullName)}
+                            className={`py-2 px-1 text-xs font-black rounded-lg cursor-pointer text-center border transition-all ${
+                              isSel 
+                                ? "bg-indigo-600 border-indigo-600 text-white shadow-xs" 
+                                : "border-slate-250 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700"
+                            }`}
                           >
-                            {selectedRepeats.length === DAYS_OF_WEEK_VI.length ? "Bỏ chọn tất cả" : "Chọn cả tuần"}
+                            {item.label}
                           </button>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {DAYS_OF_WEEK_VI.map((day) => {
-                            const isSel = selectedRepeats.includes(day);
-                            return (
-                              <button
-                                key={day}
-                                type="button"
-                                onClick={() => handleToggleDay(day)}
-                                className={`px-2.5 py-1 text-[10px] font-extrabold border rounded-lg cursor-pointer transition-all ${
-                                  isSel 
-                                    ? "bg-indigo-500 border-indigo-500 text-white" 
-                                    : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/70"
-                                }`}
-                              >
-                                {day}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <p className="text-[10px] text-slate-450 mt-2 font-medium italic">Nhấp vào ngày áp dụng, hệ thống tự sinh các task lặp.</p>
-                      </div>
+                        );
+                      })}
+
+                      {/* Button Cả tuần */}
+                      <button
+                        type="button"
+                        onClick={handleSelectAllWeek}
+                        className={`py-2 px-1 text-xs font-black rounded-lg cursor-pointer text-center border transition-all col-span-1 ${
+                          selectedRepeats.length === DAYS_OF_WEEK_VI.length
+                            ? "bg-indigo-700 border-indigo-750 text-white shadow-xs animate-pulse" 
+                            : "border-indigo-150 dark:border-indigo-900/40 text-indigo-750 dark:text-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/20 hover:bg-indigo-50 dark:hover:bg-indigo-900/25"
+                        }`}
+                      >
+                        Cả tuần
+                      </button>
+                    </div>
+                    {selectedRepeats.length > 0 ? (
+                      <p className="text-[10px] text-indigo-600 dark:text-indigo-450 mt-2 font-bold flex items-center gap-1">
+                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-indigo-500 animate-ping" />
+                        <span>Kế hoạch lặp lại hàng tuần vào: {selectedRepeats.join(", ")}</span>
+                      </p>
+                    ) : (
+                      <p className="text-[10px] text-slate-450 dark:text-slate-550 mt-2 font-medium italic">Chưa chọn thứ lặp lại (Kế hoạch sẽ không lặp lại).</p>
                     )}
                   </div>
                 )}

@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "LifePlanner",
+  "description": "Trợ lý lập kế hoạch, theo dõi sức khỏe và tối ưu hóa thời gian cuộc sống chuyên nghiệp.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

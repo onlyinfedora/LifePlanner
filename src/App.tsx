@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { doc, onSnapshot, collection, query, where, addDoc } from "firebase/firestore";
+import { doc, onSnapshot, collection, query, where, addDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "./services/firebase";
 import { Task, UserProfile } from "./types";
 import { requestNotificationPermission, showBrowserNotification } from "./services/notification";
@@ -19,13 +19,15 @@ import CalendarView from "./components/CalendarView";
 import Statistics from "./components/Statistics";
 import Profile from "./components/Profile";
 import Settings from "./components/Settings";
+import { THEME_PRESETS, VisualStyleTheme } from "./utils/theme";
 
 export default function App() {
   const [user, setUser] = useState<any>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [currentView, setCurrentView] = useState<"home" | "plans" | "calendar" | "statistics" | "profile" | "settings">("home");
-  const [theme, setTheme] = useState<"light" | "dark" | "system">("light");
+  const [theme, setTheme] = useState<VisualStyleTheme>("indigo-modern");
+  const [language, setLanguage] = useState<"vi" | "en">("vi");
   const [initializing, setInitializing] = useState(true);
 
   // Keep track of notified task IDs in current session to prevent alerts fatigue
@@ -65,13 +67,16 @@ export default function App() {
           setTasks(loadedTasks);
         });
 
-        // Setup settings theme listener
+        // Setup settings theme and language listener
         const settingsDocRef = doc(db, "settings", authUser.uid);
         const unsubscribeSettings = onSnapshot(settingsDocRef, (snap) => {
           if (snap.exists()) {
             const data = snap.data();
             if (data.theme) {
-              setTheme(data.theme);
+              setTheme(data.theme as VisualStyleTheme);
+            }
+            if (data.language) {
+              setLanguage(data.language as "vi" | "en");
             }
           }
         });
@@ -102,18 +107,13 @@ export default function App() {
     }
   }, [user, userProfile]);
 
-  // 3. System Theme Application Loop
+  // 3. System Theme Application Loop (adds .dark to Cyberpunk or Luxury gold)
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove("dark");
 
-    if (theme === "dark") {
+    if (theme === "cyberpunk-neon" || theme === "luxury-gold") {
       root.classList.add("dark");
-    } else if (theme === "system") {
-      const match = window.matchMedia("(prefers-color-scheme: dark)");
-      if (match.matches) {
-        root.classList.add("dark");
-      }
     }
   }, [theme]);
 
@@ -209,6 +209,34 @@ export default function App() {
     }
   };
 
+  const handleThemeChange = async (newTheme: VisualStyleTheme) => {
+    setTheme(newTheme);
+    if (user?.uid) {
+      try {
+        await setDoc(doc(db, "settings", user.uid), {
+          theme: newTheme,
+          language: language
+        }, { merge: true });
+      } catch (err) {
+        console.error("Failed to save theme in Firestore settings:", err);
+      }
+    }
+  };
+
+  const handleLanguageChange = async (newLang: "vi" | "en") => {
+    setLanguage(newLang);
+    if (user?.uid) {
+      try {
+        await setDoc(doc(db, "settings", user.uid), {
+          theme: theme,
+          language: newLang
+        }, { merge: true });
+      } catch (err) {
+        console.error("Failed to save language in Firestore settings:", err);
+      }
+    }
+  };
+
   const handleAuthSuccess = (authenticatedUser: any) => {
     setUser(authenticatedUser);
   };
@@ -233,19 +261,21 @@ export default function App() {
   const renderMainContent = () => {
     switch (currentView) {
       case "plans":
-        return <Plans userProfile={userProfile} tasks={tasks} />;
+        return <Plans userProfile={userProfile} tasks={tasks} language={language} theme={theme} />;
       case "calendar":
-        return <CalendarView userProfile={userProfile} tasks={tasks} />;
+        return <CalendarView userProfile={userProfile} tasks={tasks} language={language} theme={theme} />;
       case "statistics":
-        return <Statistics tasks={tasks} />;
+        return <Statistics tasks={tasks} language={language} theme={theme} />;
       case "profile":
-        return <Profile userProfile={userProfile} onRefreshProfile={handleRefreshProfile} />;
+        return <Profile userProfile={userProfile} onRefreshProfile={handleRefreshProfile} language={language} theme={theme} tasks={tasks} />;
       case "settings":
         return (
           <Settings 
             tasks={tasks} 
-            onThemeChange={(newTheme) => setTheme(newTheme)} 
+            onThemeChange={handleThemeChange} 
             currentTheme={theme} 
+            language={language}
+            onLanguageChange={handleLanguageChange}
           />
         );
       case "home":
@@ -256,19 +286,25 @@ export default function App() {
             tasks={tasks} 
             onAddTask={handleQuickAddTask} 
             onNavigate={(view) => setCurrentView(view)}
+            language={language}
+            theme={theme}
           />
         );
     }
   };
 
+  const activePreset = THEME_PRESETS[theme] || THEME_PRESETS["indigo-modern"];
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex flex-col lg:flex-row transition-colors duration-300 font-sans" id="main-layout">
+    <div className={`min-h-screen ${activePreset.bgColor} flex flex-col lg:flex-row transition-colors duration-300 font-sans`} id="main-layout">
       
       {/* Drawer menu and persistent desktop menu sidebar */}
       <Sidebar 
         currentView={currentView} 
         onNavigate={(newView) => setCurrentView(newView)} 
         userProfile={userProfile} 
+        language={language}
+        theme={theme}
       />
 
       {/* Main interactive router canvas screen wrapper */}

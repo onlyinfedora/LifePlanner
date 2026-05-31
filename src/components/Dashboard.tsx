@@ -18,7 +18,9 @@ import {
   SmilePlus, 
   Meh, 
   Activity,
-  ChevronRight
+  ChevronRight,
+  Search,
+  X
 } from "lucide-react";
 import { convertSolarToLunar, getHolidaysForDay } from "../utils/lunarCalendar";
 import { showBrowserNotification } from "../services/notification";
@@ -32,6 +34,8 @@ interface DashboardProps {
   tasks: any[];
   onAddTask: (taskTitle: string) => void;
   onNavigate: (view: "home" | "plans" | "calendar" | "statistics" | "profile" | "settings") => void;
+  language?: "vi" | "en";
+  theme?: string;
 }
 
 // Collection of motivating quotes
@@ -45,9 +49,11 @@ const DECORATIVE_QUOTES = [
   { text: "Cuộc sống không phải là để tìm kiếm bản thân, mà là để tự kiến tạo bản thân.", author: "George Bernard Shaw" }
 ];
 
-export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate }: DashboardProps) {
+export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, language = "vi", theme = "indigo-modern" }: DashboardProps) {
   const [time, setTime] = useState(new Date());
   const [selectedCity, setSelectedCity] = useState("Hà Nội");
+  const [showCityInput, setShowCityInput] = useState(false);
+  const [citySearchText, setCitySearchText] = useState("");
   const [mood, setMood] = useState<string | null>(null);
   const [moodHistory, setMoodHistory] = useState<any[]>([]);
   const [quickTitle, setQuickTitle] = useState("");
@@ -103,45 +109,77 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate }:
     return "Chúc buổi tối ấm áp, bình yên,";
   };
 
-  // Weather parameters simulator for high aesthetic fidelity
+  // Weather parameters simulator for high aesthetic fidelity supporting any custom city name
   const getWeatherInfo = () => {
     const month = time.getMonth() + 1;
     const isDay = time.getHours() >= 6 && time.getHours() <= 18;
-    switch (selectedCity) {
-      case "TP. Hồ Chí Minh":
-        return {
-          temp: 32,
-          desc: "Nắng rực rỡ, gió chiều khô ráo",
-          humidity: "65%",
-          icon: isDay ? "☀️" : "🌙",
-          wind: "12 km/h"
-        };
-      case "Đà Nẵng":
-        return {
-          temp: 29,
-          desc: "Mây nhẹ mơn man, sóng biển êm",
-          humidity: "72%",
-          icon: "⛅",
-          wind: "14 km/h"
-        };
-      case "Đà Lạt":
-        return {
-          temp: 18,
-          desc: "Se lạnh sương mù bồng bềnh",
-          humidity: "85%",
-          icon: "🌫️",
-          wind: "8 km/h"
-        };
-      case "Hà Nội":
-      default:
-        return {
-          temp: month >= 5 && month <= 9 ? 34 : 22,
-          desc: month >= 5 && month <= 9 ? "Trời nắng gắt, tịnh mát bóng râm" : "Khí xuân man mác, hanh mát dịu nhẹ",
-          humidity: "78%",
-          icon: isDay ? "☀️" : "🌙",
-          wind: "10 km/h"
-        };
+    const cleanCity = selectedCity.trim();
+
+    // Specific preset cities
+    if (cleanCity === "TP. Hồ Chí Minh" || cleanCity === "Sài Gòn" || cleanCity.toLowerCase() === "ho chi minh") {
+      return {
+        temp: 32,
+        desc: "Nắng rực rỡ, gió chiều khô ráo",
+        humidity: "65%",
+        icon: isDay ? "☀️" : "🌙",
+        wind: "12 km/h"
+      };
     }
+    if (cleanCity === "Đà Nẵng" || cleanCity.toLowerCase() === "da nang") {
+      return {
+        temp: 29,
+        desc: "Mây nhẹ mơn man, sóng biển êm",
+        humidity: "72%",
+        icon: "⛅",
+        wind: "14 km/h"
+      };
+    }
+    if (cleanCity === "Đà Lạt" || cleanCity.toLowerCase() === "da lat") {
+      return {
+        temp: 18,
+        desc: "Se lạnh sương mù bồng bềnh",
+        humidity: "85%",
+        icon: "🌫️",
+        wind: "8 km/h"
+      };
+    }
+    if (cleanCity === "Hà Nội" || cleanCity.toLowerCase() === "ha noi") {
+      return {
+        temp: month >= 5 && month <= 9 ? 34 : 22,
+        desc: month >= 5 && month <= 9 ? "Trời nắng gắt, tịnh mát bóng râm" : "Khí xuân man mác, hanh mát dịu nhẹ",
+        humidity: "78%",
+        icon: isDay ? "☀️" : "🌙",
+        wind: "10 km/h"
+      };
+    }
+
+    // Dynamic hash-based weather generator for any typed city names
+    const getHash = (str: string) => {
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        hash = str.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      return Math.abs(hash);
+    };
+
+    const hash = getHash(cleanCity || "Hà Nội");
+    const weathers = [
+      { temp: 24, desc: "Bầu trời trong xanh, nắng dịu mát nhẹ", icon: isDay ? "☀️" : "🌙", humidity: "60%", wind: "8 km/h" },
+      { temp: 22, desc: "Trời thu heo may mát dịu, có mây mỏng", icon: "⛅", humidity: "71%", wind: "11 km/h" },
+      { temp: 28, desc: "Mây rải rác trôi nhẹ, không khí dễ chịu", icon: "☁️", humidity: "65%", wind: "10 km/h" },
+      { temp: 20, desc: "Có lúc mưa phùn mờ sương ấm áp", icon: "🌧️", humidity: "90%", wind: "15 km/h" },
+      { temp: 26, desc: "Gió thổi mơn man thoáng mát ôn hòa", icon: "🍃", humidity: "58%", wind: "9 km/h" },
+      { temp: 16, desc: "Khí trời se se lạnh, sương sớm mờ ảo", icon: "🌫️", humidity: "82%", wind: "6 km/h" },
+    ];
+    const baseWeather = weathers[hash % weathers.length];
+    const offsetTemp = (hash % 7) - 3; // -3 to +3 degrees range offset
+    return {
+      temp: baseWeather.temp + offsetTemp,
+      desc: baseWeather.desc,
+      humidity: baseWeather.humidity,
+      icon: baseWeather.icon,
+      wind: baseWeather.wind
+    };
   };
 
   const weather = getWeatherInfo();
@@ -361,12 +399,12 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate }:
             <div className="flex items-center gap-2.5">
               <Calendar className="w-6 h-6 text-indigo-200" />
               <div>
-                <p className="text-xs text-indigo-200">Lịch Dương & m lịch</p>
+                <p className="text-xs text-indigo-200">Lịch Dương & Âm lịch</p>
                 <p className="text-sm font-extrabold">
                   {time.toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
                 </p>
                 <p className="text-xs text-slate-100 font-bold bg-indigo-800/40 px-2 py-0.5 rounded-lg mt-1 w-max">
-                  m lịch: {lunar.day}/{lunar.month} ({lunar.canChiYear})
+                  Âm lịch: {lunar.day}/{lunar.month} ({lunar.canChiYear})
                 </p>
               </div>
             </div>
@@ -380,16 +418,57 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate }:
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest bg-slate-50 dark:bg-slate-700/40 px-2.5 py-1 rounded-md">
                 Thời tiết & Lễ Hội
               </span>
-              <select
-                value={selectedCity}
-                onChange={(e) => setSelectedCity(e.target.value)}
-                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 focus:outline-none cursor-pointer border border-slate-100 dark:border-slate-700 px-2 py-1 rounded-lg"
-              >
-                <option value="Hà Nội">Hà Nội</option>
-                <option value="TP. Hồ Chí Minh">Sài Gòn</option>
-                <option value="Đà Nẵng">Đà Nẵng</option>
-                <option value="Đà Lạt">Đà Lạt</option>
-              </select>
+              {showCityInput ? (
+                <form 
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (citySearchText.trim()) {
+                      setSelectedCity(citySearchText.trim());
+                      setShowCityInput(false);
+                    }
+                  }}
+                  className="flex items-center gap-1 bg-slate-50 dark:bg-slate-700/50 p-1 rounded-xl border border-slate-200 dark:border-slate-650"
+                >
+                  <input
+                    type="text"
+                    placeholder="Tên nơi khác..."
+                    value={citySearchText}
+                    onChange={(e) => setCitySearchText(e.target.value)}
+                    className="text-[11px] font-bold px-2 py-0.5 bg-transparent border-none text-slate-800 dark:text-white focus:outline-none w-24 placeholder-slate-400"
+                    autoFocus
+                  />
+                  <button 
+                    type="submit"
+                    className="p-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer transition-colors"
+                    title="Xác nhận"
+                  >
+                    <Check className="w-3 h-3" />
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={() => setShowCityInput(false)}
+                    className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-650 text-slate-400 dark:text-slate-300 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </form>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-indigo-600 dark:text-indigo-455 bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100/40 dark:border-indigo-900/40 px-2 py-0.5 rounded-lg select-all">
+                    {selectedCity}
+                  </span>
+                  <button
+                    onClick={() => {
+                      setCitySearchText(selectedCity);
+                      setShowCityInput(true);
+                    }}
+                    className="text-slate-455 dark:text-slate-400 hover:text-indigo-650 dark:hover:text-indigo-400 p-1 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-lg cursor-pointer transition-all"
+                    title="Chọn nơi khác..."
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Current Weather display */}
