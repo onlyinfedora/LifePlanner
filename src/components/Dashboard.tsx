@@ -1,0 +1,742 @@
+import React, { useState, useEffect } from "react";
+import { 
+  Sun, 
+  Cloudy, 
+  CloudRain, 
+  Wind, 
+  Clock as ClockIcon, 
+  Calendar, 
+  Flame, 
+  CheckCircle2, 
+  Clock as PendingIcon, 
+  AlertTriangle, 
+  TrendingUp, 
+  Plus, 
+  Check, 
+  Smile, 
+  Frown, 
+  SmilePlus, 
+  Meh, 
+  Activity,
+  ChevronRight
+} from "lucide-react";
+import { convertSolarToLunar, getHolidaysForDay } from "../utils/lunarCalendar";
+import { showBrowserNotification } from "../services/notification";
+import { collection, addDoc, onSnapshot, query, where, getDocs, updateDoc, writeBatch, doc } from "firebase/firestore";
+import { db } from "../services/firebase";
+import { motion, AnimatePresence } from "motion/react";
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar, Cell } from "recharts";
+
+interface DashboardProps {
+  userProfile: any;
+  tasks: any[];
+  onAddTask: (taskTitle: string) => void;
+  onNavigate: (view: "home" | "plans" | "calendar" | "statistics" | "profile" | "settings") => void;
+}
+
+// Collection of motivating quotes
+const DECORATIVE_QUOTES = [
+  { text: "Bắt đầu từ nơi bạn đứng. Sử dụng những gì bạn có. Làm những gì bạn có thể.", author: "Arthur Ashe" },
+  { text: "Cách duy nhất để làm nên sự nghiệp vĩ đại là yêu thích những gì bạn làm.", author: "Steve Jobs" },
+  { text: "Năng lượng và sự kiên trì chinh phục mọi thứ.", author: "Benjamin Franklin" },
+  { text: "Đừng đợi thời cơ thích hợp, hãy tự tạo ra nó.", author: "George Bernard Shaw" },
+  { text: "Hành trình vạn dặm khởi đầu từ một bước chân lẻ loi.", author: "Lão Tử" },
+  { text: "Kỷ luật là cầu nối giữa mục tiêu và thành tựu.", author: "Jim Rohn" },
+  { text: "Cuộc sống không phải là để tìm kiếm bản thân, mà là để tự kiến tạo bản thân.", author: "George Bernard Shaw" }
+];
+
+export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate }: DashboardProps) {
+  const [time, setTime] = useState(new Date());
+  const [selectedCity, setSelectedCity] = useState("Hà Nội");
+  const [mood, setMood] = useState<string | null>(null);
+  const [moodHistory, setMoodHistory] = useState<any[]>([]);
+  const [quickTitle, setQuickTitle] = useState("");
+  const [quote, setQuote] = useState(DECORATIVE_QUOTES[0]);
+  const [moodTab, setMoodTab] = useState<"7days" | "30days">("7days");
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  // Real-time Clock
+  useEffect(() => {
+    const timer = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Update dynamic quote daily
+  useEffect(() => {
+    const dayOfYear = Math.floor((new Date().getTime() - new Date(new Date().getFullYear(), 0, 1).getTime()) / (24 * 60 * 60 * 1000));
+    setQuote(DECORATIVE_QUOTES[dayOfYear % DECORATIVE_QUOTES.length]);
+  }, []);
+
+  // Sync Moods history from Firestore database in real-time
+  useEffect(() => {
+    if (!userProfile?.uid) return;
+    const moodRef = collection(db, "moods");
+    const q = query(moodRef, where("userId", "==", userProfile.uid));
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const historyList = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      })) as any[];
+      // Sort chronologically
+      historyList.sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      setMoodHistory(historyList);
+
+      // Check if logged mood today
+      const todayString = new Date().toISOString().split("T")[0];
+      const todayMoodDoc = historyList.find((m: any) => m.date === todayString);
+      if (todayMoodDoc) {
+        setMood(todayMoodDoc.mood);
+      } else {
+        setMood(null);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [userProfile?.uid]);
+
+  // Greeting Message based on Hours
+  const getGreeting = () => {
+    const hrs = time.getHours();
+    if (hrs < 12) return "Chào buổi sáng tốt lành,";
+    if (hrs < 18) return "Chúc buổi chiều tràn đầy năng lượng,";
+    return "Chúc buổi tối ấm áp, bình yên,";
+  };
+
+  // Weather parameters simulator for high aesthetic fidelity
+  const getWeatherInfo = () => {
+    const month = time.getMonth() + 1;
+    const isDay = time.getHours() >= 6 && time.getHours() <= 18;
+    switch (selectedCity) {
+      case "TP. Hồ Chí Minh":
+        return {
+          temp: 32,
+          desc: "Nắng rực rỡ, gió chiều khô ráo",
+          humidity: "65%",
+          icon: isDay ? "☀️" : "🌙",
+          wind: "12 km/h"
+        };
+      case "Đà Nẵng":
+        return {
+          temp: 29,
+          desc: "Mây nhẹ mơn man, sóng biển êm",
+          humidity: "72%",
+          icon: "⛅",
+          wind: "14 km/h"
+        };
+      case "Đà Lạt":
+        return {
+          temp: 18,
+          desc: "Se lạnh sương mù bồng bềnh",
+          humidity: "85%",
+          icon: "🌫️",
+          wind: "8 km/h"
+        };
+      case "Hà Nội":
+      default:
+        return {
+          temp: month >= 5 && month <= 9 ? 34 : 22,
+          desc: month >= 5 && month <= 9 ? "Trời nắng gắt, tịnh mát bóng râm" : "Khí xuân man mác, hanh mát dịu nhẹ",
+          humidity: "78%",
+          icon: isDay ? "☀️" : "🌙",
+          wind: "10 km/h"
+        };
+    }
+  };
+
+  const weather = getWeatherInfo();
+
+  // Lunar and Holiday Conversions
+  const lunar = convertSolarToLunar(time);
+  const holidays = getHolidaysForDay(time);
+
+  // Statistics Computations
+  const todayStr = time.toISOString().split("T")[0];
+  const todayTasks = tasks.filter(t => t.startDate <= todayStr && t.endDate >= todayStr);
+  const completedToday = tasks.filter(t => t.completed && t.completedAt?.startsWith(todayStr));
+  const upcomingTasks = tasks.filter(t => t.startDate > todayStr && !t.completed);
+  const overdueTasks = tasks.filter(t => t.endDate < todayStr && !t.completed);
+
+  // Computes Streak
+  const computeWeeklyCompletion = () => {
+    // Percentage of completed tasks created/scheduled in the last 7 days
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    const lastWeeklyTasks = tasks.filter(t => new Date(t.startDate) >= sevenDaysAgo);
+    if (!lastWeeklyTasks.length) return 100;
+    const completedList = lastWeeklyTasks.filter(t => t.completed);
+    return Math.round((completedList.length / lastWeeklyTasks.length) * 100);
+  };
+
+  const computeProductivityScore = () => {
+    // Core calculation formula: completed vs overdues weighted by priority
+    if (tasks.length === 0) return 0;
+    let score = 50; // starts at baseline 50
+    const completed = tasks.filter(t => t.completed);
+    completed.forEach(t => {
+      if (t.priority === "Khẩn cấp") score += 10;
+      else if (t.priority === "Quan trọng") score += 7;
+      else if (t.priority === "Bình thường") score += 5;
+      else score += 3;
+    });
+    overdueTasks.forEach(t => {
+      score -= 8;
+    });
+    return Math.max(0, Math.min(100, score));
+  };
+
+  const computeStreakCount = () => {
+    // Calculates consecutive days of logged moods or task completions
+    if (!moodHistory.length) return 0;
+    let streak = 0;
+    const checkedDates = new Set(moodHistory.map(m => m.date));
+    let checkDate = new Date();
+    
+    // Check backwards from today
+    while (true) {
+      const dateStr = checkDate.toISOString().split("T")[0];
+      if (checkedDates.has(dateStr)) {
+        streak++;
+        checkDate.setDate(checkDate.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+    return streak;
+  };
+
+  // Logging Mood
+  const handleLogMood = async (loggedMood: string) => {
+    if (!userProfile?.uid) return;
+    const todayString = new Date().toISOString().split("T")[0];
+    
+    // Check if entry exists for today and update it, otherwise create new
+    const existing = moodHistory.find((m: any) => m.date === todayString);
+    try {
+      if (existing) {
+        const docRef = doc(db, "moods", existing.id);
+        await updateDoc(docRef, { mood: loggedMood, createdAt: new Date().toISOString() });
+      } else {
+        await addDoc(collection(db, "moods"), {
+          userId: userProfile.uid,
+          mood: loggedMood,
+          date: todayString,
+          createdAt: new Date().toISOString()
+        });
+      }
+      setMood(loggedMood);
+      showTriggerToast(`Ghi nhận tâm trạng "${loggedMood}" thành công!`);
+      playNotificationBeepSound();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Sound triggering safely
+  const playNotificationBeepSound = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.setValueAtTime(880, ctx.currentTime); // A5 note
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } catch (e) {}
+  };
+
+  const showTriggerToast = (msg: string) => {
+    setSuccessToast(msg);
+    setTimeout(() => setSuccessToast(null), 3000);
+  };
+
+  const handleQuickAddSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickTitle.trim()) return;
+    onAddTask(quickTitle.trim());
+    setQuickTitle("");
+    showTriggerToast("Hoàn thành thêm nhanh kế hoạch hôm nay!");
+    playNotificationBeepSound();
+  };
+
+  // Convert Mood String values to numerical weights for plotting Recharts line/area graphs
+  const moodWeights = {
+    "Rất vui": 5,
+    "Vui": 4,
+    "Bình thường": 3,
+    "Buồn": 2,
+    "Căng thẳng": 1
+  } as any;
+
+  const prepareChartData = () => {
+    const daysToCover = moodTab === "7days" ? 7 : 30;
+    const result = [];
+    const nowRef = new Date();
+    
+    for (let i = daysToCover - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(nowRef.getDate() - i);
+      const dStr = d.toISOString().split("T")[0];
+      const match = moodHistory.find((m: any) => m.date === dStr);
+      
+      const parts = dStr.split("-");
+      const displayLabel = `${parts[2]}/${parts[1]}`;
+
+      result.push({
+        name: displayLabel,
+        weight: match ? moodWeights[match.mood] : 0,
+        moodLabel: match ? match.mood : "Chưa ghi nhận",
+        dateRaw: dStr
+      });
+    }
+    return result;
+  };
+
+  const chartData = prepareChartData();
+
+  // Mood color codes
+  const moodColors = {
+    "Rất vui": "bg-indigo-600 text-white shadow-indigo-600/20 shadow-md transform scale-105 border-transparent",
+    "Vui": "bg-indigo-400 text-white shadow-indigo-400/20 shadow-md",
+    "Bình thường": "bg-slate-500 text-white",
+    "Buồn": "bg-indigo-505 text-white",
+    "Căng thẳng": "bg-amber-600 text-white shadow-amber-600/20 shadow-md"
+  } as any;
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto px-4 py-6 md:px-8 font-sans" id="dashboard">
+      
+      {/* Toast Notification Popups */}
+      <AnimatePresence>
+        {successToast && (
+          <motion.div 
+            initial={{ opacity: 0, y: 50, scale: 0.9 }} 
+            animate={{ opacity: 1, y: 0, scale: 1 }} 
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white dark:bg-indigo-600 dark:text-white py-3 px-5 rounded-2xl flex items-center gap-3 shadow-2xl font-semibold border border-slate-800 dark:border-indigo-500 text-sm"
+          >
+            <CheckCircle2 className="w-5 h-5 text-indigo-400 dark:text-white" />
+            <span>{successToast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 1. Header Greeting & Date-Time Widgets */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        {/* Welcome and Realtime clock display */}
+        <div className="lg:col-span-2 bg-gradient-to-tr from-indigo-700 to-indigo-600 text-white p-6 md:p-8 rounded-3xl shadow-xl shadow-indigo-700/15 flex flex-col justify-between relative overflow-hidden" id="widget-greeting">
+          <div className="absolute right-0 bottom-0 opacity-10 pointer-events-none transform translate-y-12 translate-x-12">
+            <Activity className="w-56 h-56" />
+          </div>
+          
+          <div>
+            <span className="bg-indigo-650/60 text-indigo-50 text-xs px-3 py-1 rounded-full font-bold uppercase tracking-wider backdrop-blur-md">
+              Kế hoạch là la bàn
+            </span>
+            <h1 className="text-2xl md:text-3.5xl font-extrabold mt-3 tracking-tight font-display">
+              {getGreeting()} {userProfile?.fullName || "Người dùng"}
+            </h1>
+            <p className="text-indigo-100 text-xs md:text-sm mt-2 max-w-md font-medium leading-relaxed italic">
+              "{quote.text}" — <strong className="not-italic font-bold">{quote.author}</strong>
+            </p>
+          </div>
+
+          <div className="mt-6 md:mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-4">
+            <div className="flex items-center gap-2.5">
+              <ClockIcon className="w-6 h-6 text-indigo-200 animate-pulse" />
+              <div>
+                <p className="text-xs text-indigo-200">Giờ thực tế</p>
+                <p className="text-xl md:text-2xl font-black font-mono leading-none tracking-tight">
+                  {time.toLocaleTimeString("vi-VN", { hour12: false })}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <Calendar className="w-6 h-6 text-indigo-200" />
+              <div>
+                <p className="text-xs text-indigo-200">Lịch Dương & m lịch</p>
+                <p className="text-sm font-extrabold">
+                  {time.toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+                </p>
+                <p className="text-xs text-slate-100 font-bold bg-indigo-800/40 px-2 py-0.5 rounded-lg mt-1 w-max">
+                  m lịch: {lunar.day}/{lunar.month} ({lunar.canChiYear})
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Dynamic Weather & Vietnamese Holiday status */}
+        <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 p-6 rounded-3xl shadow-sm flex flex-col justify-between" id="widget-viet-calendar">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest bg-slate-50 dark:bg-slate-700/40 px-2.5 py-1 rounded-md">
+                Thời tiết & Lễ Hội
+              </span>
+              <select
+                value={selectedCity}
+                onChange={(e) => setSelectedCity(e.target.value)}
+                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 focus:outline-none cursor-pointer border border-slate-100 dark:border-slate-700 px-2 py-1 rounded-lg"
+              >
+                <option value="Hà Nội">Hà Nội</option>
+                <option value="TP. Hồ Chí Minh">Sài Gòn</option>
+                <option value="Đà Nẵng">Đà Nẵng</option>
+                <option value="Đà Lạt">Đà Lạt</option>
+              </select>
+            </div>
+
+            {/* Current Weather display */}
+            <div className="mt-4 flex items-center justify-between">
+              <div>
+                <span className="text-4xl">{weather.icon}</span>
+                <p className="text-2xl font-black mt-2 text-slate-900 dark:text-white leading-none">
+                  {weather.temp}°C
+                </p>
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-1">{weather.desc}</p>
+              </div>
+              <div className="text-right text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                <p><span className="font-semibold">Độ ẩm:</span> {weather.humidity}</p>
+                <p><span className="font-semibold">Gió:</span> {weather.wind}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Special Holiday highlights */}
+          <div className="border-t border-slate-100 dark:border-slate-700 pt-4 mt-4">
+            <p className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Hôm nay có sự kiện gì?</p>
+            {holidays.length > 0 ? (
+              <div className="space-y-1.5">
+                {holidays.map((h, i) => (
+                  <div key={i} className={`flex items-center gap-2 p-2 rounded-xl text-xs font-bold ${
+                    h.isRed 
+                      ? "bg-red-50 text-red-600 dark:bg-red-950/20 dark:text-red-400 border border-red-100 dark:border-red-900" 
+                      : "bg-slate-50 text-slate-700 dark:bg-slate-700/30 dark:text-slate-300"
+                  }`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
+                    <span>{h.name}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400 italic">Hôm nay không phải ngày Quốc lễ đặc biệt.</p>
+            )}
+          </div>
+        </div>
+
+      </div>
+
+      {/* 2. Stat Counts Metrics Grid row (7 metrics) */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4" id="stats-grid">
+        
+        {/* Metric 1: Tasks today */}
+        <div className="bg-white dark:bg-slate-800 p-4 border border-slate-100 dark:border-slate-700 rounded-2xl flex flex-col justify-between">
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Task Hôm nay</p>
+          <div className="flex items-baseline justify-between mt-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">{todayTasks.length}</span>
+            <span className="text-[11px] font-bold bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 px-1.5 py-0.5 rounded">Hiện có</span>
+          </div>
+        </div>
+
+        {/* Metric 2: Upcoming tasks */}
+        <div className="bg-white dark:bg-slate-800 p-4 border border-slate-100 dark:border-slate-700 rounded-2xl flex flex-col justify-between">
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Task Sắp đến</p>
+          <div className="flex items-baseline justify-between mt-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">{upcomingTasks.length}</span>
+            <span className="text-[11px] font-bold bg-purple-50 dark:bg-purple-950/20 text-purple-600 dark:text-purple-400 px-1.5 py-0.5 rounded">Tương lai</span>
+          </div>
+        </div>
+
+        {/* Metric 3: Overdue tasks */}
+        <div className="bg-white dark:bg-slate-800 p-4 border border-slate-100 dark:border-slate-700 rounded-2xl flex flex-col justify-between">
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Task Quá hạn</p>
+          <div className="flex items-baseline justify-between mt-2">
+            <span className={`text-2xl font-black ${overdueTasks.length > 0 ? "text-red-500" : "text-slate-900 dark:text-white"}`}>
+              {overdueTasks.length}
+            </span>
+            <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${
+              overdueTasks.length > 0 ? "bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400" : "bg-slate-150 text-slate-500"
+            }`}>Cảnh báo</span>
+          </div>
+        </div>
+
+        {/* Metric 4: Completed today */}
+        <div className="bg-white dark:bg-slate-800 p-4 border border-slate-100 dark:border-slate-700 rounded-2xl flex flex-col justify-between">
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Hoàn thành hôm nay</p>
+          <div className="flex items-baseline justify-between mt-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">{completedToday.length}</span>
+            <span className="text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/20 text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded">Xong</span>
+          </div>
+        </div>
+
+        {/* Metric 5: Streak count */}
+        <div className="bg-white dark:bg-slate-800 p-4 border border-slate-100 dark:border-slate-700 rounded-2xl flex flex-col justify-between">
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Streak Liên tiếp</p>
+          <div className="flex items-baseline justify-between mt-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-1">
+              <Flame className="w-5 h-5 text-orange-500 fill-orange-500" />
+              {computeStreakCount()}
+            </span>
+            <span className="text-[10px] font-extrabold text-orange-600">Ngày</span>
+          </div>
+        </div>
+
+        {/* Metric 6: Weekly completion rate */}
+        <div className="bg-white dark:bg-slate-800 p-4 border border-slate-100 dark:border-slate-700 rounded-2xl flex flex-col justify-between">
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Tỷ lệ hoàn thành tuần</p>
+          <div className="flex items-baseline justify-between mt-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">{computeWeeklyCompletion()}%</span>
+            <span className="text-[10px] font-extrabold text-teal-600">7 ngày</span>
+          </div>
+        </div>
+
+        {/* Metric 7: Productivity score */}
+        <div className="bg-white dark:bg-slate-800 p-4 border border-slate-100 dark:border-slate-700 rounded-2xl flex flex-col justify-between">
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Productivity Score</p>
+          <div className="flex items-baseline justify-between mt-2">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">{computeProductivityScore()}</span>
+            <span className="text-[11px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded">Trạng thái</span>
+          </div>
+        </div>
+
+      </div>
+
+      {/* 3. Mood Widget & Mood chart display */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" id="mood-tracker-row">
+        
+        {/* Mood Check-In Widget */}
+        <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 p-6 rounded-3xl shadow-sm flex flex-col justify-between" id="widget-mood-selector">
+          <div>
+            <div className="flex items-center gap-1.5 mb-2">
+              <Activity className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Tâm trạng hôm nay</span>
+            </div>
+            <h2 className="text-lg font-bold text-slate-800 dark:text-white">Bạn cảm thấy như thế nào hôm nay?</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Lưu trữ để quan sát và điều chỉnh năng lượng</p>
+
+            <div className="space-y-2 mt-4">
+              {[
+                { label: "Rất vui", emoji: "😆", details: "Ngày tràn trề nhiệt huyết" },
+                { label: "Vui", emoji: "😊", details: "Bình yên và hạnh phúc" },
+                { label: "Bình thường", emoji: "😐", details: "Mọi việc vẫn trôi chảy" },
+                { label: "Buồn", emoji: "😞", details: "Cần thời gian nghỉ ngơi" },
+                { label: "Căng thẳng", emoji: "🤯", details: "Áp lực, cần điều hòa thở" }
+              ].map((m) => (
+                <button
+                  key={m.label}
+                  onClick={() => handleLogMood(m.label)}
+                  className={`w-full p-2.5 rounded-xl border border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-left cursor-pointer transition-all duration-200 hover:bg-slate-50 dark:hover:bg-slate-700/35 ${
+                    mood === m.label ? moodColors[m.label] : "text-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xl">{m.emoji}</span>
+                    <div>
+                      <p className="font-bold text-xs">{m.label}</p>
+                      <p className={`text-[10px] ${mood === m.label ? "text-white/80" : "text-slate-500 dark:text-slate-400"}`}>{m.details}</p>
+                    </div>
+                  </div>
+                  {mood === m.label && <Check className="w-4 h-4 text-white" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Mood Charts Panel (Line / Area charts) */}
+        <div className="lg:col-span-2 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 p-6 rounded-3xl shadow-sm flex flex-col justify-between" id="widget-mood-chart">
+          <div>
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Biểu đồ Trực Quan hóa</span>
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white mt-1">Biểu Đồ Tâm Trạng Cá Nhân</h3>
+              </div>
+              <div className="bg-slate-100 dark:bg-slate-700 p-1 rounded-xl flex gap-1">
+                <button
+                  onClick={() => setMoodTab("7days")}
+                  className={`px-3 py-1 text-xs font-bold rounded-lg cursor-pointer transition-all ${
+                    moodTab === "7days" ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  7 Ngày
+                </button>
+                <button
+                  onClick={() => setMoodTab("30days")}
+                  className={`px-3 py-1 text-xs font-bold rounded-lg cursor-pointer transition-all ${
+                    moodTab === "30days" ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  30 Ngày
+                </button>
+              </div>
+            </div>
+
+            {/* Recharts Area Plot */}
+            <div className="h-64 mt-6 w-full" id="area-chart">
+              {moodHistory.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="colorMood" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#6366f1" stopOpacity={0.4}/>
+                        <stop offset="95%" stopColor="#6366f1" stopOpacity={0}/>
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                    <XAxis 
+                      dataKey="name" 
+                      tick={{ fontSize: 10, fill: "#94a3b8" }} 
+                      axisLine={false} 
+                      tickLine={false}
+                    />
+                    <YAxis 
+                      domain={[0, 5]} 
+                      ticks={[1, 2, 3, 4, 5]}
+                      tickFormatter={(value) => {
+                        if (value === 5) return "😆";
+                        if (value === 4) return "😊";
+                        if (value === 3) return "😐";
+                        if (value === 2) return "😞";
+                        if (value === 1) return "🤯";
+                        return "";
+                      }}
+                      tick={{ fontSize: 13 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip 
+                      content={({ active, payload }) => {
+                        if (active && payload && payload.length) {
+                          const data = payload[0].payload;
+                          return (
+                            <div className="bg-slate-950 text-white p-2.5 rounded-xl text-xs border border-slate-850 shadow-xl">
+                              <p className="font-bold text-slate-300">{data.name}</p>
+                              <p className="font-extrabold text-indigo-400 mt-0.5">Tâm trạng: {data.moodLabel}</p>
+                            </div>
+                          );
+                        }
+                        return null;
+                      }}
+                    />
+                    <Area type="monotone" dataKey="weight" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorMood)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-full flex items-center justify-center border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl flex-col p-4 text-center">
+                  <p className="text-sm font-bold text-slate-500 dark:text-slate-400">Chưa có lịch sử tâm trạng</p>
+                  <p className="text-xs text-slate-400 mt-1">Ghi nhận phía trái để bắt đầu theo dõi thống kê sức khỏe tinh thần!</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      {/* 4. Quick Add Task Widget & List today's core tasks */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" id="dashboard-tasks-quick">
+        
+        {/* Quick Add Form Card */}
+        <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 p-6 rounded-3xl shadow-sm flex flex-col justify-between" id="widget-quickadd">
+          <div>
+            <div className="flex items-center gap-1.5 mb-2">
+              <Plus className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Thêm nhanh kế hoạch</span>
+            </div>
+            <h3 className="text-lg font-bold text-slate-800 dark:text-white">Thêm nhiệm vụ hôm nay</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Task khởi tạo mặc định mứcƯu Tiên: Bình thường, kết thúc trong ngày</p>
+
+            <form onSubmit={handleQuickAddSubmit} className="mt-4 space-y-3">
+              <input
+                type="text"
+                required
+                placeholder="Ví dụ: Đọc sách, Đi chợ, Học tiếng Anh..."
+                value={quickTitle}
+                onChange={(e) => setQuickTitle(e.target.value)}
+                className="w-full px-4 py-3 text-sm border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-slate-400"
+              />
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer shadow-md transition-all flex items-center justify-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Thêm ngay nhiệm vụ</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Today's Tasks Brief Showcase */}
+        <div className="lg:col-span-2 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 p-6 rounded-3xl shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Theo dõi hôm nay</span>
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white mt-1">Danh Sách Nhiệm Vụ Hôm Nay</h3>
+            </div>
+            <button
+              onClick={() => onNavigate("plans")}
+              className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center cursor-pointer"
+            >
+              <span>Xem chi tiết danh mục</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="space-y-2 max-h-56 overflow-y-auto" id="dashboard-tasks-scroller">
+            {todayTasks.length > 0 ? (
+              todayTasks.map((t) => (
+                <div key={t.id} className="flex items-center justify-between p-3.5 border border-slate-100 dark:border-slate-700 rounded-xl bg-slate-50/50 dark:bg-slate-700/20">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-2.5 h-2.5 rounded-full ${
+                      t.priority === "Khẩn cấp" 
+                        ? "bg-red-500" 
+                        : t.priority === "Quan trọng" 
+                          ? "bg-amber-500" 
+                          : t.priority === "Bình thường" 
+                            ? "bg-blue-500" 
+                            : "bg-slate-400"
+                    }`} title={t.priority} />
+                    <div>
+                      <p className={`text-xs font-bold text-slate-800 dark:text-white ${t.completed ? "line-through text-slate-400 dark:text-slate-500 font-normal" : ""}`}>
+                        {t.title}
+                      </p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {t.category} • Giờ: {t.startTime} - {t.endTime}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded ${
+                    t.completed 
+                      ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/25 dark:text-indigo-400" 
+                      : "bg-amber-50 text-amber-600 dark:bg-amber-950/25 dark:text-amber-400"
+                  }`}>
+                    {t.completed ? "Đã xong" : "Đang làm"}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="py-8 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+                <p className="text-xs font-bold text-slate-400 dark:text-slate-500">Hôm nay chưa có ghi nhận kế hoạch!</p>
+                <button
+                  onClick={() => onNavigate("plans")}
+                  className="mt-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer focus:outline-none"
+                >
+                  <Plus className="w-3 h-3" /> Thêm kế hoạch ngay
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  );
+}

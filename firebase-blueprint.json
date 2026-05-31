@@ -1,0 +1,105 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account schema stored in Firestore",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Auth User ID" },
+        "email": { "type": "string", "description": "Email address" },
+        "fullName": { "type": "string", "description": "Full display name" },
+        "age": { "type": "integer", "description": "Age of the user" },
+        "gender": { "type": "string", "enum": ["Nam", "Nữ", "Khác"], "description": "Gender" },
+        "avatar": { "type": "string", "description": "Avatar name or visual key" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" }
+      },
+      "required": ["uid", "email", "fullName", "createdAt"]
+    },
+    "Task": {
+      "title": "User Task",
+      "description": "Task plan item with start/end details and recurrences",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique task ID" },
+        "userId": { "type": "string", "description": "Owner ID" },
+        "title": { "type": "string", "description": "Task Name" },
+        "details": { "type": "string", "description": "Detailed notes" },
+        "category": { "type": "string", "enum": ["Học tập", "Công việc", "Sức khỏe", "Tài chính", "Cá nhân", "Gia đình", "Khác"] },
+        "priority": { "type": "string", "enum": ["Khản cấp", "Quan trọng", "Bình thường", "Thấp"] },
+        "startDate": { "type": "string", "description": "YYYY-MM-DD" },
+        "endDate": { "type": "string", "description": "YYYY-MM-DD" },
+        "startTime": { "type": "string", "description": "HH:MM" },
+        "endTime": { "type": "string", "description": "HH:MM" },
+        "completed": { "type": "boolean" },
+        "recurrenceId": { "type": "string", "description": "Associated recurrence chain ID" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "category", "priority", "startDate", "endDate", "completed", "createdAt"]
+    },
+    "Recurrence": {
+      "title": "Task Recurrence Schema",
+      "description": "Recurrence configuration templates for spawning repeating tasks",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"] },
+        "daysOfWeek": { "type": "array" },
+        "taskId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "type", "createdAt"]
+    },
+    "Mood": {
+      "title": "User Mood Tracker",
+      "description": "Lưu lịch sử tâm trạng của người dùng",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "mood": { "type": "string", "enum": ["Rất vui", "Vui", "Bình thường", "Buồn", "Căng thẳng"] },
+        "date": { "type": "string", "description": "YYYY-MM-DD of mood check-in" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "mood", "date", "createdAt"]
+    },
+    "Setting": {
+      "title": "User Settings",
+      "description": "Customizable visual and notification configs",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "language": { "type": "string", "enum": ["vi", "en"] },
+        "dateTimeFormat": { "type": "string" },
+        "notifyBeforeMinutes": { "type": "integer" },
+        "notifySound": { "type": "boolean" },
+        "interfaceColor": { "type": "string" }
+      },
+      "required": ["userId", "theme", "language", "notifyBeforeMinutes", "notifySound", "interfaceColor"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Users collections scoped to document ID"
+    },
+    "/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Global tasks filtered by userId"
+    },
+    "/task_recurrences/{recurrenceId}": {
+      "schema": "Recurrence",
+      "description": "Task recurrence definitions"
+    },
+    "/moods/{moodId}": {
+      "schema": "Mood",
+      "description": "Mood logging history entries"
+    },
+    "/settings/{userId}": {
+      "schema": "Setting",
+      "description": "Visual, app, alert configuration for users"
+    }
+  }
+}

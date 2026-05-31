@@ -1,0 +1,771 @@
+import React, { useState } from "react";
+import { 
+  Plus, 
+  Trash2, 
+  Edit3, 
+  Check, 
+  X, 
+  Search, 
+  Filter, 
+  ChevronDown, 
+  AlertCircle, 
+  CalendarDays,
+  Clock,
+  Briefcase,
+  BookOpen,
+  Heart,
+  DollarSign,
+  User,
+  Users,
+  Grid,
+  CheckCircle2,
+  Undo2
+} from "lucide-react";
+import { collection, addDoc, doc, updateDoc, deleteDoc, writeBatch } from "firebase/firestore";
+import { db } from "../services/firebase";
+import { Task } from "../types";
+import { motion, AnimatePresence } from "motion/react";
+
+interface PlansProps {
+  userProfile: any;
+  tasks: Task[];
+}
+
+export default function Plans({ userProfile, tasks }: PlansProps) {
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+
+  // Form State
+  const [title, setTitle] = useState("");
+  const [details, setDetails] = useState("");
+  const [category, setCategory] = useState<Task["category"]>("Công việc");
+  const [priority, setPriority] = useState<Task["priority"]>("Bình thường");
+  
+  // Set default dates to today
+  const todayStr = new Date().toISOString().split("T")[0];
+  const [startDate, setStartDate] = useState(todayStr);
+  const [endDate, setEndDate] = useState(todayStr);
+  const [startTime, setStartTime] = useState("09:00");
+  const [endTime, setEndTime] = useState("10:00");
+
+  // Recurrence State
+  const [recurrenceType, setRecurrenceType] = useState<"none" | "daily" | "weekly" | "monthly" | "yearly">("none");
+  const [selectedRepeats, setSelectedRepeats] = useState<string[]>([]); // ["Hai", "Ba", ...]
+  
+  // Filter/Sort State
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
+  const [selectedPriorityFilter, setSelectedPriorityFilter] = useState("all");
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<"date" | "priority" | "category" | "status">("date");
+
+  // Validation feedback
+  const [formError, setFormError] = useState<string | null>(null);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  const CATEGORIES = ["Học tập", "Công việc", "Sức khỏe", "Tài chính", "Cá nhân", "Gia đình", "Khác"] as const;
+  const PRIORITIES = ["Khẩn cấp", "Quan trọng", "Bình thường", "Thấp"] as const;
+  const DAYS_OF_WEEK_VI = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
+
+  const handleCategoryIcon = (catName: string) => {
+    switch (catName) {
+      case "Học tập": return <BookOpen className="w-4 h-4 text-indigo-500" />;
+      case "Công việc": return <Briefcase className="w-4 h-4 text-sky-500" />;
+      case "Sức khỏe": return <Heart className="w-4 h-4 text-emerald-500" />;
+      case "Tài chính": return <DollarSign className="w-4 h-4 text-amber-500" />;
+      case "Cá nhân": return <User className="w-4 h-4 text-purple-500" />;
+      case "Gia đình": return <Users className="w-4 h-4 text-pink-500" />;
+      default: return <Grid className="w-4 h-4 text-slate-500" />;
+    }
+  };
+
+  const validateTimes = (sD: string, eD: string, sT: string, eT: string): boolean => {
+    setFormError(null);
+    if (!title.trim()) {
+      setFormError("Tên kế hoạch không được để trống.");
+      return false;
+    }
+    
+    const startObj = new Date(`${sD}T${sT}`);
+    const endObj = new Date(`${eD}T${eT}`);
+
+    if (isNaN(startObj.getTime()) || isNaN(endObj.getTime())) {
+      setFormError("Định dạng Ngày/Giờ không chính xác hoặc không hợp lệ.");
+      return false;
+    }
+
+    if (endObj < startObj) {
+      setFormError("Ngày/Giờ kết thúc phải lớn hơn Ngày/Giờ bắt đầu kế hoạch.");
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleToggleDay = (day: string) => {
+    if (selectedRepeats.includes(day)) {
+      setSelectedRepeats(selectedRepeats.filter(d => d !== day));
+    } else {
+      setSelectedRepeats([...selectedRepeats, day]);
+    }
+  };
+
+  const handleSelectAllWeek = () => {
+    if (selectedRepeats.length === DAYS_OF_WEEK_VI.length) {
+      setSelectedRepeats([]);
+    } else {
+      setSelectedRepeats([...DAYS_OF_WEEK_VI]);
+    }
+  };
+
+  const resetForm = () => {
+    setTitle("");
+    setDetails("");
+    setCategory("Công việc");
+    setPriority("Bình thường");
+    setStartDate(todayStr);
+    setEndDate(todayStr);
+    setStartTime("09:00");
+    setEndTime("10:00");
+    setRecurrenceType("none");
+    setSelectedRepeats([]);
+    setFormError(null);
+    setEditingTask(null);
+  };
+
+  // Toast trigger
+  const triggerToast = (msg: string) => {
+    setSuccessToast(msg);
+    setTimeout(() => setSuccessToast(null), 3000);
+  };
+
+  const handleCreateOrUpdateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userProfile?.uid) return;
+
+    if (!validateTimes(startDate, endDate, startTime, endTime)) {
+      return;
+    }
+
+    try {
+      const taskPayload = {
+        userId: userProfile.uid,
+        title: title.trim(),
+        details: details.trim(),
+        category,
+        priority,
+        startDate,
+        endDate,
+        startTime,
+        endTime,
+        completed: editingTask ? editingTask.completed : false,
+        createdAt: editingTask ? editingTask.createdAt : new Date().toISOString(),
+      } as any;
+
+      if (editingTask) {
+        // Update Single Task
+        const taskDoc = doc(db, "tasks", editingTask.id);
+        await updateDoc(taskDoc, taskPayload);
+        triggerToast("Cập nhật kế hoạch thành công!");
+      } else {
+        // Create new tasks (including Recurrence Generations if selected)
+        const batch = writeBatch(db);
+        const recurrenceId = recurrenceType !== "none" ? `rec_${Date.now()}` : undefined;
+
+        if (recurrenceType === "none") {
+          // Normal Single Task
+          const taskRef = collection(db, "tasks");
+          await addDoc(taskRef, taskPayload);
+        } else {
+          // Store original recurrence metadata
+          const recRef = doc(collection(db, "task_recurrences"));
+          await addDoc(collection(db, "task_recurrences"), {
+            id: recRef.id,
+            userId: userProfile.uid,
+            type: recurrenceType,
+            daysOfWeek: selectedRepeats,
+            taskId: "chain_parent",
+            createdAt: new Date().toISOString()
+          });
+
+          // Generate physical occurrences in the tasks collection
+          // Generate up to 10 repeating entries dynamically to preserve performance
+          let count = 0;
+          let currentDay = new Date(startDate);
+          const limitDays = 60; // scan max 60 days forward
+          let dCount = 0;
+
+          while (count < 10 && dCount < limitDays) {
+            const currentDayStr = currentDay.toISOString().split("T")[0];
+            let shouldSpawn = false;
+
+            if (recurrenceType === "daily") {
+              shouldSpawn = true;
+            } else if (recurrenceType === "weekly") {
+              const dowInt = (currentDay.getDay() + 6) % 7; // Map 0 (Sunday) -> 6, 1 (Monday) -> 0
+              const viConvert = DAYS_OF_WEEK_VI[dowInt];
+              shouldSpawn = selectedRepeats.includes(viConvert);
+            } else if (recurrenceType === "monthly") {
+              // Same day of month
+              shouldSpawn = currentDay.getDate() === new Date(startDate).getDate();
+            } else if (recurrenceType === "yearly") {
+              // Same date
+              shouldSpawn = currentDay.getDate() === new Date(startDate).getDate() && 
+                            currentDay.getMonth() === new Date(startDate).getMonth();
+            }
+
+            if (shouldSpawn) {
+              const newOccurrenceRef = doc(collection(db, "tasks"));
+              batch.set(newOccurrenceRef, {
+                ...taskPayload,
+                id: newOccurrenceRef.id,
+                startDate: currentDayStr,
+                endDate: currentDayStr, // Occurrence defaults to single day range
+                recurrenceId: recurrenceId || recRef.id
+              });
+              count++;
+            }
+
+            currentDay.setDate(currentDay.getDate() + 1);
+            dCount++;
+          }
+          await batch.commit();
+        }
+        triggerToast("Khởi tạo kế hoạch và các chuỗi lặp thành công!");
+      }
+
+      setShowAddModal(false);
+      resetForm();
+    } catch (err) {
+      console.error(err);
+      setFormError("Lỗi đồng bộ Firestore: Vui lòng kiểm tra lại quyền.");
+    }
+  };
+
+  const handleEditInit = (task: Task) => {
+    setEditingTask(task);
+    setTitle(task.title);
+    setDetails(task.details || "");
+    setCategory(task.category);
+    setPriority(task.priority);
+    setStartDate(task.startDate);
+    setEndDate(task.endDate);
+    setStartTime(task.startTime);
+    setEndTime(task.endTime);
+    setRecurrenceType("none");
+    setSelectedRepeats([]);
+    setShowAddModal(true);
+  };
+
+  const handleToggleComplete = async (task: Task) => {
+    try {
+      const taskDoc = doc(db, "tasks", task.id);
+      await updateDoc(taskDoc, {
+        completed: !task.completed,
+        completedAt: !task.completed ? new Date().toISOString() : null
+      });
+      triggerToast(task.completed ? "Đã khôi phục nhiệm vụ về trạng thái Đang Làm" : "Chúc mừng bạn đã hoàn thành nhiệm vụ tuyệt vời này!");
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    if (confirm("Bạn có chắc chắn muốn xóa kế hoạch này?")) {
+      try {
+        await deleteDoc(doc(db, "tasks", taskId));
+        triggerToast("Đã xóa kế hoạch khỏi tài khoản!");
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
+  // Filters and Sorting implementation
+  const getFilteredTasks = () => {
+    let result = [...tasks];
+
+    // Search query constraint
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(t => t.title.toLowerCase().includes(query) || t.details?.toLowerCase().includes(query));
+    }
+
+    // Category filter
+    if (selectedCategoryFilter !== "all") {
+      result = result.filter(t => t.category === selectedCategoryFilter);
+    }
+
+    // Priority filter
+    if (selectedPriorityFilter !== "all") {
+      result = result.filter(t => t.priority === selectedPriorityFilter);
+    }
+
+    // Status filter
+    if (selectedStatusFilter !== "all") {
+      const isComp = selectedStatusFilter === "completed";
+      result = result.filter(t => t.completed === isComp);
+    }
+
+    // Sorting
+    result.sort((a, b) => {
+      if (sortBy === "date") {
+        return `${a.startDate}T${a.startTime}`.localeCompare(`${b.startDate}T${b.startTime}`);
+      }
+      if (sortBy === "priority") {
+        const priorityWeights = { "Khẩn cấp": 4, "Quan trọng": 3, "Bình thường": 2, "Thấp": 1 };
+        return (priorityWeights[b.priority] || 0) - (priorityWeights[a.priority] || 0);
+      }
+      if (sortBy === "category") {
+        return a.category.localeCompare(b.category);
+      }
+      if (sortBy === "status") {
+        return (a.completed ? 1 : 0) - (b.completed ? 1 : 0);
+      }
+      return 0;
+    });
+
+    return result;
+  };
+
+  const filteredTasks = getFilteredTasks();
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto px-4 py-6 md:px-8 font-sans" id="plans-view">
+      
+      {/* Dynamic Success alerts */}
+      <AnimatePresence>
+        {successToast && (
+          <motion.div 
+            initial={{ opacity: 0, y: 50 }} 
+            animate={{ opacity: 1, y: 0 }} 
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white dark:bg-indigo-600 py-3.5 px-6 rounded-2xl flex items-center gap-3 shadow-2xl font-bold border border-slate-800 dark:border-indigo-500 text-xs"
+          >
+            <CheckCircle2 className="w-5 h-5 text-indigo-400 dark:text-white" />
+            <span>{successToast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Header Panel */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-6 rounded-3xl border border-slate-100 dark:border-slate-700/60 shadow-sm">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white">Kiến tạo & Quản lý Kế hoạch</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Lập danh sách, chỉ định thời lượng biểu và theo dõi hiệu năng hoàn thành</p>
+        </div>
+        
+        <button
+          onClick={() => { resetForm(); setShowAddModal(true); }}
+          className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-xl text-xs font-bold shadow-md shadow-indigo-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer relative overflow-hidden"
+        >
+          <Plus className="w-4.5 h-4.5" />
+          <span>Thêm Kế Hoạch Mới</span>
+        </button>
+      </div>
+
+      {/* Filters, search and Sorting Grid */}
+      <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-100 dark:border-slate-700/60 shadow-xs space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          
+          {/* Search Input */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
+            <input
+              type="text"
+              placeholder="Tìm kiếm kế hoạch..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-4 py-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          {/* Category Filter */}
+          <select
+            value={selectedCategoryFilter}
+            onChange={(e) => setSelectedCategoryFilter(e.target.value)}
+            className="w-full px-3 py-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="all">Tất cả danh mục</option>
+            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+
+          {/* Priority filter */}
+          <select
+            value={selectedPriorityFilter}
+            onChange={(e) => setSelectedPriorityFilter(e.target.value)}
+            className="w-full px-3 py-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="all">Mọi mức độ ưu tiên</option>
+            {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+
+          {/* Status filter */}
+          <select
+            value={selectedStatusFilter}
+            onChange={(e) => setSelectedStatusFilter(e.target.value)}
+            className="w-full px-3 py-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="all">Tất cả trạng thái</option>
+            <option value="pending">Đang làm (Đang xử lý)</option>
+            <option value="completed">Đã hoàn thành</option>
+          </select>
+
+        </div>
+
+        {/* Quick sort buttons footer */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-50 dark:border-slate-700/60 pt-4">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Sắp xếp theo:</span>
+            <div className="flex gap-1">
+              {[
+                { id: "date", label: "Thời gian" },
+                { id: "priority", label: "Độ ưu tiên" },
+                { id: "category", label: "Danh mục" },
+                { id: "status", label: "Trạng thái" }
+              ].map(opt => (
+                <button
+                  key={opt.id}
+                  onClick={() => setSortBy(opt.id as any)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${
+                    sortBy === opt.id 
+                      ? "bg-slate-900 dark:bg-indigo-600 text-white" 
+                      : "bg-slate-50 dark:bg-slate-700/40 text-slate-600 dark:text-slate-300 hover:bg-slate-100"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          
+          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+            Tìm thấy <strong className="text-slate-900 dark:text-white">{filteredTasks.length}</strong> kế hoạch
+          </span>
+        </div>
+      </div>
+
+      {/* Main Task Entries list */}
+      <div className="space-y-3" id="task-list">
+        {filteredTasks.length > 0 ? (
+          filteredTasks.map((t) => (
+            <div 
+              key={t.id} 
+              className={`p-4 md:p-5 rounded-2xl border bg-white dark:bg-slate-800 transition-all duration-200 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs ${
+                t.completed 
+                  ? "border-indigo-100 dark:border-indigo-950/40 bg-indigo-50/5 dark:bg-indigo-950/10 opacity-75" 
+                  : "border-slate-100 dark:border-slate-700 hover:border-slate-200 dark:hover:border-slate-600"
+              }`}
+            >
+              
+              {/* Task Details Info structure */}
+              <div className="flex items-start gap-4">
+                
+                {/* Complete Status checkbox */}
+                <button
+                  onClick={() => handleToggleComplete(t)}
+                  className={`mt-1 w-6 h-6 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
+                    t.completed 
+                      ? "bg-indigo-500 border-indigo-500 text-white" 
+                      : "border-slate-400/80 hover:border-indigo-500 text-transparent"
+                  }`}
+                >
+                  <Check className="w-4 h-4 text-white" />
+                </button>
+
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className={`text-sm font-bold text-slate-800 dark:text-white ${t.completed ? "line-through text-slate-400 dark:text-slate-500 font-normal" : ""}`}>
+                      {t.title}
+                    </p>
+
+                    {/* Category tag */}
+                    <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-700/50 px-2 py-0.5 rounded-lg text-[10px] font-bold text-slate-500 dark:text-slate-300">
+                      {handleCategoryIcon(t.category)}
+                      <span>{t.category}</span>
+                    </div>
+
+                    {/* Priority badge */}
+                    <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                      t.priority === "Khẩn cấp" 
+                        ? "bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400" 
+                        : t.priority === "Quan trọng" 
+                          ? "bg-amber-50 text-amber-600 dark:bg-amber-950/30 dark:text-amber-400" 
+                          : t.priority === "Bình thường" 
+                            ? "bg-blue-50 text-blue-600 dark:bg-blue-950/30 dark:text-blue-400" 
+                            : "bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300"
+                    }`}>
+                      {t.priority}
+                    </span>
+
+                    {/* Recurrent tag indicator */}
+                    {t.recurrenceId && (
+                      <span className="bg-purple-50 text-purple-600 dark:bg-purple-950/30 dark:text-purple-400 font-bold text-[9px] px-1.5 py-0.5 rounded">
+                        Lặp lại
+                      </span>
+                    )}
+                  </div>
+                  
+                  {/* Task details text */}
+                  {t.details && (
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1.5 max-w-xl font-medium">{t.details}</p>
+                  )}
+
+                  {/* Timing block display */}
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400 dark:text-slate-500 mt-2 font-bold select-none">
+                    <span className="flex items-center gap-1">
+                      <CalendarDays className="w-3.5 h-3.5" />
+                      <span>{t.startDate === t.endDate ? t.startDate : `${t.startDate} đến ${t.endDate}`}</span>
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{t.startTime} - {t.endTime}</span>
+                    </span>
+                  </div>
+                </div>
+
+              </div>
+
+              {/* Manipulation controls (Edit, Delete) */}
+              <div className="flex items-center justify-end gap-2 border-t md:border-t-0 border-slate-50 dark:border-slate-700/60 pt-3 md:pt-0">
+                <button
+                  onClick={() => handleToggleComplete(t)}
+                  className={`p-2 border border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl cursor-pointer ${
+                    t.completed ? "text-indigo-600 dark:text-indigo-400 bg-indigo-50/20" : ""
+                  }`}
+                  title={t.completed ? "Hoàn tác" : "Hoàn thành"}
+                >
+                  {t.completed ? <Undo2 className="w-4 h-4" /> : <Check className="w-4 h-4" />}
+                </button>
+                <button
+                  onClick={() => handleEditInit(t)}
+                  className="p-2 border border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl cursor-pointer"
+                  title="Sửa kế hoạch"
+                >
+                  <Edit3 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => handleDeleteTask(t.id)}
+                  className="p-2 border border-red-100 hover:bg-red-50 text-red-500 rounded-xl cursor-pointer"
+                  title="Xóa kế hoạch"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+
+            </div>
+          ))
+        ) : (
+          <div className="py-20 text-center bg-white dark:bg-slate-800 border border-dashed border-slate-200 dark:border-slate-700 rounded-3xl p-6">
+            <CalendarDays className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
+            <h4 className="text-sm font-bold text-slate-800 dark:text-white mt-4">Không tìm thấy kế hoạch kết nối</h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">Vui lòng điều chỉnh lại bộ lọc hoặc nhấp vào Thêm Kế Hoạch Mới để kiến thiết bảng biểu của mình.</p>
+          </div>
+        )}
+      </div>
+
+      {/* Structured Modal Dialog for Task Insertion/Modification */}
+      <AnimatePresence>
+        {showAddModal && (
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white dark:bg-slate-800 rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 dark:border-slate-700 max-h-[90vh] overflow-y-auto"
+            >
+              <div className="h-16 px-6 border-b border-slate-150 dark:border-slate-705 flex items-center justify-between">
+                <h3 className="font-extrabold text-slate-900 dark:text-white">
+                  {editingTask ? "Cập Nhật Kế Hoạch" : "Khởi Tạo Kế Hoạch Mới"}
+                </h3>
+                <button onClick={() => setShowAddModal(false)} className="p-1 box-content text-slate-450 hover:text-slate-900 cursor-pointer">
+                  <X className="w-6 h-6" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateOrUpdateTask} className="p-6 space-y-4">
+                
+                {/* Form Error warning banner */}
+                {formError && (
+                  <div className="bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 p-3 rounded-xl border border-red-100 dark:border-red-900 flex items-start gap-2.5 text-xs">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                    <span className="font-bold">{formError}</span>
+                  </div>
+                )}
+
+                {/* Task Title */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Tên kế hoạch *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ví dụ: Họp phòng chiến lược quý II, Nghiên cứu báo cáo..."
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="w-full px-4 py-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
+                  />
+                </div>
+
+                {/* Task Details */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Chi tiết kế hoạch</label>
+                  <textarea
+                    placeholder="Nhập ghi chú chi tiết bổ sung cho kế hoạch..."
+                    value={details}
+                    onChange={(e) => setDetails(e.target.value)}
+                    rows={3}
+                    className="w-full px-4 py-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none placeholder-slate-400"
+                  />
+                </div>
+
+                {/* Category & Priority selector row */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Danh mục</label>
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value as any)}
+                      className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
+                    >
+                      {CATEGORIES.map(c => <option key={c} value={c} className="text-slate-900 bg-white">{c}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Độ ưu tiên</label>
+                    <select
+                      value={priority}
+                      onChange={(e) => setPriority(e.target.value as any)}
+                      className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
+                    >
+                      {PRIORITIES.map(p => <option key={p} value={p} className="text-slate-900 bg-white">{p}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Timing configuration: Starts and Ends */}
+                <div className="grid grid-cols-2 gap-4 border-t border-slate-100 dark:border-slate-700 pt-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Ngày bắt đầu *</label>
+                    <input
+                      type="date"
+                      required
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Ngày kết thúc *</label>
+                    <input
+                      type="date"
+                      required
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Giờ bắt đầu *</label>
+                    <input
+                      type="time"
+                      required
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Giờ kết thúc *</label>
+                    <input
+                      type="time"
+                      required
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                      className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Recurrence generator system: ONLY active when creating a new task */}
+                {!editingTask && (
+                  <div className="border-t border-slate-100 dark:border-slate-700 pt-3">
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-455 uppercase mb-1">Tần suất lặp lại</label>
+                    <select
+                      value={recurrenceType}
+                      onChange={(e) => setRecurrenceType(e.target.value as any)}
+                      className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
+                    >
+                      <option value="none" className="text-slate-900 bg-white">Không lặp</option>
+                      <option value="daily" className="text-slate-900 bg-white">Hàng ngày (Daily)</option>
+                      <option value="weekly" className="text-slate-900 bg-white">Hàng tuần (Weekly)</option>
+                      <option value="monthly" className="text-slate-900 bg-white">Hàng tháng (Monthly)</option>
+                      <option value="yearly" className="text-slate-900 bg-white">Hàng năm (Yearly)</option>
+                    </select>
+
+                    {/* Specific Day selector for Weekly recurrence */}
+                    {recurrenceType === "weekly" && (
+                      <div className="mt-3 bg-slate-50 dark:bg-slate-700/30 p-3 rounded-2xl border border-slate-100 dark:border-slate-750">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-450">Chọn ngày trong tuần lặp</span>
+                          <button
+                            type="button"
+                            onClick={handleSelectAllWeek}
+                            className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                          >
+                            {selectedRepeats.length === DAYS_OF_WEEK_VI.length ? "Bỏ chọn tất cả" : "Chọn cả tuần"}
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {DAYS_OF_WEEK_VI.map((day) => {
+                            const isSel = selectedRepeats.includes(day);
+                            return (
+                              <button
+                                key={day}
+                                type="button"
+                                onClick={() => handleToggleDay(day)}
+                                className={`px-2.5 py-1 text-[10px] font-extrabold border rounded-lg cursor-pointer transition-all ${
+                                  isSel 
+                                    ? "bg-indigo-500 border-indigo-500 text-white" 
+                                    : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/70"
+                                }`}
+                              >
+                                {day}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[10px] text-slate-450 mt-2 font-medium italic">Nhấp vào ngày áp dụng, hệ thống tự sinh các task lặp.</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Actions bottom controls */}
+                <div className="flex gap-3 justify-end border-t border-slate-100 dark:border-slate-700 pt-4 mt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddModal(false)}
+                    className="px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    Hủy bỏ
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-500/10 cursor-pointer"
+                  >
+                    {editingTask ? "Xác nhận cập nhật" : "Tạo kế hoạch"}
+                  </button>
+                </div>
+
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+    </div>
+  );
+}

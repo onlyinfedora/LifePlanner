@@ -1,0 +1,291 @@
+/**
+ * Life Planner Orchestration Controller
+ */
+
+import { useState, useEffect } from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import { doc, onSnapshot, collection, query, where, addDoc } from "firebase/firestore";
+import { auth, db } from "./services/firebase";
+import { Task, UserProfile } from "./types";
+import { requestNotificationPermission, showBrowserNotification } from "./services/notification";
+import { motion, AnimatePresence } from "motion/react";
+
+// Components
+import Auth from "./components/Auth";
+import Sidebar from "./components/Sidebar";
+import Dashboard from "./components/Dashboard";
+import Plans from "./components/Plans";
+import CalendarView from "./components/CalendarView";
+import Statistics from "./components/Statistics";
+import Profile from "./components/Profile";
+import Settings from "./components/Settings";
+
+export default function App() {
+  const [user, setUser] = useState<any>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [currentView, setCurrentView] = useState<"home" | "plans" | "calendar" | "statistics" | "profile" | "settings">("home");
+  const [theme, setTheme] = useState<"light" | "dark" | "system">("light");
+  const [initializing, setInitializing] = useState(true);
+
+  // Keep track of notified task IDs in current session to prevent alerts fatigue
+  const [alertedTasks, setAlertedTasks] = useState<Set<string>>(new Set());
+
+  // 1. Firebase Auth listener and subsequent listeners instantiation
+  useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, (authUser) => {
+      if (authUser) {
+        setUser(authUser);
+        
+        // Setup user profile document listener
+        const userDocRef = doc(db, "users", authUser.uid);
+        const unsubscribeUser = onSnapshot(userDocRef, (docSnap) => {
+          if (docSnap.exists()) {
+            setUserProfile(docSnap.data() as UserProfile);
+          } else {
+            // fallback profile in case profile registration is delayed
+            setUserProfile({
+              uid: authUser.uid,
+              email: authUser.email || "",
+              fullName: authUser.displayName || "Người lập kế hoạch",
+              avatar: "🦊 Cáo Trí Tuệ",
+              createdAt: new Date().toISOString()
+            });
+          }
+        });
+
+        // Setup real-time Tasks listener
+        const tasksQuery = query(collection(db, "tasks"), where("userId", "==", authUser.uid));
+        const unsubscribeTasks = onSnapshot(tasksQuery, (snapshot) => {
+          const loadedTasks = snapshot.docs.map(docSnap => ({
+            id: docSnap.id,
+            ...docSnap.data()
+          })) as any[];
+          
+          setTasks(loadedTasks);
+        });
+
+        // Setup settings theme listener
+        const settingsDocRef = doc(db, "settings", authUser.uid);
+        const unsubscribeSettings = onSnapshot(settingsDocRef, (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data.theme) {
+              setTheme(data.theme);
+            }
+          }
+        });
+
+        return () => {
+          unsubscribeUser();
+          unsubscribeTasks();
+          unsubscribeSettings();
+        };
+
+      } else {
+        setUser(null);
+        setUserProfile(null);
+        setTasks([]);
+        setInitializing(false);
+      }
+    });
+
+    return () => unsubscribeAuth();
+  }, []);
+
+  // 2. Clear initial load once profile loads
+  useEffect(() => {
+    if (user && userProfile) {
+      setInitializing(false);
+    } else if (!user) {
+      setInitializing(false);
+    }
+  }, [user, userProfile]);
+
+  // 3. System Theme Application Loop
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove("dark");
+
+    if (theme === "dark") {
+      root.classList.add("dark");
+    } else if (theme === "system") {
+      const match = window.matchMedia("(prefers-color-scheme: dark)");
+      if (match.matches) {
+        root.classList.add("dark");
+      }
+    }
+  }, [theme]);
+
+  // 4. Request Notifications triggers on login
+  useEffect(() => {
+    if (user) {
+      requestNotificationPermission();
+    }
+  }, [user]);
+
+  // 5. Precise time reminder checking (runs every 15 seconds)
+  useEffect(() => {
+    if (!user || !tasks.length) return;
+
+    const reminderTimer = setInterval(() => {
+      const now = new Date();
+      const todayStr = now.toISOString().split("T")[0];
+      const currentTimeStr = now.toLocaleTimeString("vi-VN", { hour12: false, hour: "2-digit", minute: "2-digit" });
+
+      tasks.forEach((t) => {
+        // Calculate minutes difference
+        if (t.completed || alertedTasks.has(t.id) || t.startDate !== todayStr) return;
+
+        try {
+          const [taskHr, taskMin] = t.startTime.split(":").map(Number);
+          const taskTimeMinutes = taskHr * 60 + taskMin;
+          const currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
+
+          // Trigger on exact timing alert
+          if (taskTimeMinutes === currentTimeMinutes) {
+            showBrowserNotification(
+              `🔔 Kế Hoạch Sắp Bắt Đầu!`, 
+              `Nhiệm vụ "${t.title}" của bạn đang đúng giờ diễn ra (${t.startTime}). Hãy chuẩn bị sẵn sàng!`
+            );
+            setAlertedTasks((prev) => new Set([...prev, t.id]));
+          }
+          
+          // Trigger if warning is valid (for instance, 15 minutes before)
+          const warningMinutes = 15;
+          if (taskTimeMinutes - currentTimeMinutes === warningMinutes) {
+            showBrowserNotification(
+              `⏰ Kế Hoạch Chuẩn Bị Bắt Đầu (Trước ${warningMinutes} phút)`, 
+              `Chuẩn bị tiến hành: "${t.title}" lúc ${t.startTime}.`
+            );
+            setAlertedTasks((prev) => new Set([...prev, t.id]));
+          }
+
+          // Warning for overdue tasks
+          if (currentTimeMinutes - taskTimeMinutes === 60) { // 1h overdue
+            showBrowserNotification(
+              `🚨 Cảnh Báo Quá Hạn`,
+              `Kế hoạch "${t.title}" từ lúc ${t.startTime} hôm nay vẫn chưa được đánh dấu hoàn thành.`
+            );
+            setAlertedTasks((prev) => new Set([...prev, t.id]));
+          }
+
+        } catch (err) {
+          // fail-safely bypass parsing exceptions for empty date format margins
+        }
+      });
+    }, 15000);
+
+    return () => clearInterval(reminderTimer);
+  }, [user, tasks, alertedTasks]);
+
+  // Reload profile helper
+  const handleRefreshProfile = () => {
+    if (!user) return;
+    // Tigger state reload implicitly by rechecking snapshots
+  };
+
+  // Add Task callback triggered from Dashboard
+  const handleQuickAddTask = async (taskTitle: string) => {
+    if (!user?.uid) return;
+    try {
+      const today = new Date().toISOString().split("T")[0];
+      const payload = {
+        userId: user.uid,
+        title: taskTitle,
+        details: "Được thêm nhanh trực tiếp từ bảng điều khiển Dashboard",
+        category: "Cá nhân",
+        priority: "Bình thường",
+        startDate: today,
+        endDate: today,
+        startTime: "09:00",
+        endTime: "10:00",
+        completed: false,
+        createdAt: new Date().toISOString()
+      };
+      await addDoc(collection(db, "tasks"), payload);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleAuthSuccess = (authenticatedUser: any) => {
+    setUser(authenticatedUser);
+  };
+
+  if (initializing) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center font-sans">
+        <div className="text-center space-y-4">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-4 border-indigo-600 border-solid mx-auto"></div>
+          <p className="text-slate-650 dark:text-slate-350 text-sm font-bold">LifePlanner - Đang tải tài liệu kế hoạch...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Not logged in -> Show Authentication View
+  if (!user) {
+    return <Auth onSuccess={handleAuthSuccess} />;
+  }
+
+  // View Router Render controller
+  const renderMainContent = () => {
+    switch (currentView) {
+      case "plans":
+        return <Plans userProfile={userProfile} tasks={tasks} />;
+      case "calendar":
+        return <CalendarView userProfile={userProfile} tasks={tasks} />;
+      case "statistics":
+        return <Statistics tasks={tasks} />;
+      case "profile":
+        return <Profile userProfile={userProfile} onRefreshProfile={handleRefreshProfile} />;
+      case "settings":
+        return (
+          <Settings 
+            tasks={tasks} 
+            onThemeChange={(newTheme) => setTheme(newTheme)} 
+            currentTheme={theme} 
+          />
+        );
+      case "home":
+      default:
+        return (
+          <Dashboard 
+            userProfile={userProfile} 
+            tasks={tasks} 
+            onAddTask={handleQuickAddTask} 
+            onNavigate={(view) => setCurrentView(view)}
+          />
+        );
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex flex-col lg:flex-row transition-colors duration-300 font-sans" id="main-layout">
+      
+      {/* Drawer menu and persistent desktop menu sidebar */}
+      <Sidebar 
+        currentView={currentView} 
+        onNavigate={(newView) => setCurrentView(newView)} 
+        userProfile={userProfile} 
+      />
+
+      {/* Main interactive router canvas screen wrapper */}
+      <main className="flex-1 overflow-x-hidden min-h-screen pb-12">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={currentView}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+          >
+            {renderMainContent()}
+          </motion.div>
+        </AnimatePresence>
+      </main>
+
+    </div>
+  );
+}
