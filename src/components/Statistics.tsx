@@ -11,9 +11,24 @@ interface StatisticsProps {
 export default function Statistics({ tasks, language = "vi", theme = "indigo-modern" }: StatisticsProps) {
   // 1. Overall aggregations
   const totalCount = tasks.length;
+  
   const completedTasks = tasks.filter(t => t.completed);
   const completedCount = completedTasks.length;
+  
+  const failedTasks = tasks.filter(t => t.failed);
+  const failedCount = failedTasks.length;
+
+  const expiredTasks = tasks.filter(t => {
+    if (t.completed || t.failed) return false;
+    const endStr = `${t.endDate}T${t.endTime || "23:59"}:00`;
+    return new Date(endStr).getTime() < new Date().getTime();
+  });
+  const expiredCount = expiredTasks.length;
+  
   const completionRate = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const failureRate = totalCount > 0 ? Math.round((failedCount / totalCount) * 100) : 0;
+  const expiredRate = totalCount > 0 ? Math.round((expiredCount / totalCount) * 100) : 0;
+  const pendingRate = Math.max(0, 100 - completionRate - failureRate - expiredRate);
 
   // 2. Compute Weekly Performance dataset: Mon - Sun counts for Recharts
   const DAYS_OF_WEEK_VI = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
@@ -141,8 +156,8 @@ export default function Statistics({ tasks, language = "vi", theme = "indigo-mod
         
         {/* Metric 1: Total tasks */}
         <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 flex items-center justify-center flex-shrink-0">
-            <ListTodo className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 flex items-center justify-center flex-shrink-0">
+            <ListTodo className="w-5.5 h-5.5" />
           </div>
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">Tổng số Kế hoạch</p>
@@ -152,8 +167,8 @@ export default function Statistics({ tasks, language = "vi", theme = "indigo-mod
 
         {/* Metric 2: Completed tasks */}
         <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center flex-shrink-0">
-            <CheckSquare className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+            <CheckSquare className="w-5.5 h-5.5" />
           </div>
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">Đã hoàn thành</p>
@@ -161,47 +176,72 @@ export default function Statistics({ tasks, language = "vi", theme = "indigo-mod
           </div>
         </div>
 
-        {/* Metric 3: Top category */}
+        {/* Metric 3: Failed / Incomplete tasks */}
         <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-purple-50 dark:bg-purple-950/20 text-purple-600 dark:text-purple-400 flex items-center justify-center flex-shrink-0">
-            <PieChart className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 flex items-center justify-center flex-shrink-0">
+            <span className="text-xl font-bold">❌</span>
           </div>
           <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold font-semibold">Tập trung nhiều nhất</p>
-            <p className="text-lg font-black text-slate-900 dark:text-white mt-1.5 truncate max-w-[150px]">{getMostEngagedCategory()}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">Không hoàn thành</p>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{failedCount}</p>
           </div>
         </div>
 
-        {/* Metric 4: Peak Hours */}
+        {/* Metric 4: Overdue tasks */}
         <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/20 text-amber-600 drak:text-amber-400 flex items-center justify-center flex-shrink-0">
-            <Timer className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
+            <span className="text-xl font-bold">🔒</span>
           </div>
           <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">Giờ hiệu quả nhất</p>
-            <p className="text-lg font-black text-slate-900 dark:text-white mt-1.5">{getPeakHourLabel()}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">Đã quá kì hạn</p>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{expiredCount}</p>
           </div>
         </div>
 
       </div>
 
       {/* Completion gauge bar */}
-      <div className="bg-white dark:bg-slate-800 p-6 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6" id="stats-efficiency-banner">
-        <div className="space-y-1">
+      <div className="bg-white dark:bg-slate-800 p-6 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6" id="stats-efficiency-banner">
+        <div className="space-y-1 flex-shrink-0">
           <span className="flex items-center gap-1.5 text-xs font-black text-slate-400 uppercase tracking-wider">
             <Award className="w-4 h-4 text-indigo-600" />
-            <span>Chỉ Số Cam Kết</span>
+            <span>Phân Tích Chỉ Số Cam Kết</span>
           </span>
-          <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">Tỷ Lệ Hoàn Thành Nhiệm Vụ: {completionRate}%</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Bạn duy trì hiệu năng tốt so với mặt bằng chung người sử dụng.</p>
+          <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">Tỷ Lệ Hoàn Thành: {completionRate}%</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+            Thành công: <strong className="text-emerald-600">{completionRate}%</strong> | 
+            Thất bại: <strong className="text-red-500">{failureRate}%</strong> | 
+            Trễ hạn: <strong className="text-amber-500">{expiredRate}%</strong>
+          </p>
         </div>
 
-        <div className="w-full md:w-3/5 bg-slate-100 dark:bg-slate-750 h-6 rounded-full overflow-hidden relative shadow-inner flex items-center">
+        <div className="w-full lg:w-3/5 bg-slate-100 dark:bg-slate-755 h-6 rounded-full overflow-hidden relative shadow-inner flex items-center">
+          {/* Segment Completed (Emerald) */}
           <div 
-            className="h-full bg-gradient-to-r from-indigo-500 to-indigo-600 rounded-full transition-all duration-500" 
+            className="h-full bg-emerald-500 transition-all duration-500" 
             style={{ width: `${completionRate}%` }}
+            title={`Đã hoàn thành ${completionRate}%`}
           />
-          <span className="absolute right-4 text-[10px] font-black text-slate-700 dark:text-slate-100 bg-white/70 backdrop-blur-xs px-2 py-0.5 rounded-md">
+          {/* Segment Failed (Red) */}
+          <div 
+            className="h-full bg-red-500 transition-all duration-500" 
+            style={{ width: `${failureRate}%` }}
+            title={`Không hoàn thành ${failureRate}%`}
+          />
+          {/* Segment Expired (Amber) */}
+          <div 
+            className="h-full bg-amber-500 transition-all duration-500" 
+            style={{ width: `${expiredRate}%` }}
+            title={`Bị quá hạn ${expiredRate}%`}
+          />
+          {/* Segment Pending/Active (Slate) */}
+          <div 
+            className="h-full bg-slate-300 dark:bg-slate-600 transition-all duration-500" 
+            style={{ width: `${pendingRate}%` }}
+            title={`Đang chạy ${pendingRate}%`}
+          />
+          
+          <span className="absolute right-4 text-[9px] font-black text-slate-800 dark:text-slate-100 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xs px-2 py-0.5 rounded-md select-none">
             {completionRate}% ĐẠT
           </span>
         </div>

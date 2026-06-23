@@ -24,6 +24,7 @@ import {
 import { collection, addDoc, doc, updateDoc, deleteDoc, writeBatch } from "firebase/firestore";
 import { db } from "../services/firebase";
 import { Task } from "../types";
+import { isTaskExpired, getTaskStatusLabel } from "../utils/taskHelpers";
 import { motion, AnimatePresence } from "motion/react";
 
 interface PlansProps {
@@ -265,13 +266,52 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
   };
 
   const handleToggleComplete = async (task: Task) => {
+    if (task.failed) {
+      alert(language === "vi" 
+        ? "Nhiệm vụ này đã được đánh dấu là không hoàn thành. Bạn không thể hoàn thành nó trừ khi xóa bỏ trạng thái thất bại." 
+        : "This task has been marked as failed. You cannot complete it unless you undo the failed state first.");
+      return;
+    }
+    
+    if (isTaskExpired(task) && !task.completed) {
+      alert(language === "vi"
+        ? "Nhiệm vụ này đã quá hạn thực hiện! Bạn phải gia hạn thời điểm hoặc dời lịch ở thông báo đầu trang trước khi có thể đánh dấu hoàn thành."
+        : "This task has expired! You must edit/extend the due date in the alert banner at the top of the screen before marking it complete.");
+      return;
+    }
+
     try {
       const taskDoc = doc(db, "tasks", task.id);
       await updateDoc(taskDoc, {
         completed: !task.completed,
         completedAt: !task.completed ? new Date().toISOString() : null
       });
-      triggerToast(task.completed ? "Đã khôi phục nhiệm vụ về trạng thái Đang Làm" : "Chúc mừng bạn đã hoàn thành nhiệm vụ tuyệt vời này!");
+      triggerToast(task.completed 
+        ? (language === "vi" ? "Đã khôi phục nhiệm vụ về trạng thái Đang Làm" : "Reverted task to active status") 
+        : (language === "vi" ? "Chúc mừng bạn đã hoàn thành nhiệm vụ tuyệt vời này!" : "Congratulations on completing this plan!"));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleToggleFailed = async (task: Task) => {
+    if (task.completed) {
+      alert(language === "vi"
+        ? "Nhiệm vụ này đã hoàn thành. Bạn không thể đánh dấu thất bại."
+        : "This task is already completed. You cannot mark it as failed.");
+      return;
+    }
+
+    try {
+      const taskDoc = doc(db, "tasks", task.id);
+      const newFailedValue = !task.failed;
+      await updateDoc(taskDoc, {
+        failed: newFailedValue,
+        failedAt: newFailedValue ? new Date().toISOString() : null
+      });
+      triggerToast(newFailedValue
+        ? (language === "vi" ? "Đã đánh dấu kế hoạch này Không Hoàn Thành!" : "Marked plan as failed.")
+        : (language === "vi" ? "Đã khôi phục trạng thái kế hoạch!" : "Restored plan status."));
     } catch (err) {
       console.error(err);
     }
@@ -466,23 +506,60 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
             >
               
               {/* Task Details Info structure */}
-              <div className="flex items-start gap-4">
+              <div className="flex items-start gap-4 flex-1">
                 
-                {/* Complete Status checkbox */}
-                <button
-                  onClick={() => handleToggleComplete(t)}
-                  className={`mt-1 w-6 h-6 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
-                    t.completed 
-                      ? "bg-indigo-500 border-indigo-500 text-white" 
-                      : "border-slate-400/80 hover:border-indigo-500 text-transparent"
-                  }`}
-                >
-                  <Check className="w-4 h-4 text-white" />
-                </button>
+                {/* Complete & Failed Status Checkboxes Container */}
+                <div className="flex flex-col sm:flex-row items-center gap-1.5 mt-1" id={`task-status-box-${t.id}`}>
+                  {/* Complete Checkbox */}
+                  <button
+                    onClick={() => handleToggleComplete(t)}
+                    disabled={t.failed}
+                    className={`w-6 h-6 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
+                      t.completed 
+                        ? "bg-emerald-500 border-emerald-500 text-white shadow-xs shadow-emerald-500/15" 
+                        : isTaskExpired(t)
+                          ? "border-amber-400 text-amber-500 bg-amber-50 dark:bg-amber-950/20"
+                          : t.failed
+                            ? "border-slate-200 text-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-850 cursor-not-allowed text-transparent"
+                            : "border-slate-400/80 hover:border-emerald-500 hover:text-emerald-500 text-transparent"
+                    }`}
+                    title={t.completed ? "Hoàn tác" : isTaskExpired(t) ? "Đã quá hạn (Bị khóa - Cần dời hạn ở thông báo)" : "Hoàn thành nhiệm vụ"}
+                  >
+                    {isTaskExpired(t) ? (
+                      <span className="text-[10px] font-black leading-none pb-0.5">🔒</span>
+                    ) : (
+                      <Check className="w-3.5 h-3.5" />
+                    )}
+                  </button>
 
-                <div>
+                  {/* Failed Checkbox */}
+                  <button
+                    onClick={() => handleToggleFailed(t)}
+                    disabled={t.completed}
+                    className={`w-6 h-6 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
+                      t.failed 
+                        ? "bg-red-500 border-red-500 text-white shadow-xs shadow-red-500/15" 
+                        : t.completed
+                          ? "border-slate-200 text-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-850 cursor-not-allowed text-transparent"
+                          : "border-slate-400/80 hover:border-red-500 hover:text-red-500 text-transparent"
+                    }`}
+                    title={t.failed ? "Hoàn tác trạng thái thất bại" : "Đánh dấu Không hoàn thành"}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className={`text-sm font-bold text-slate-800 dark:text-white ${t.completed ? "line-through text-slate-400 dark:text-slate-500 font-normal" : ""}`}>
+                    <p className={`text-sm font-bold text-slate-800 dark:text-white ${
+                      t.completed 
+                        ? "line-through text-slate-400 dark:text-slate-500 font-normal" 
+                        : t.failed
+                          ? "line-through text-red-500 dark:text-red-400 font-normal italic"
+                          : isTaskExpired(t)
+                            ? "text-amber-600 dark:text-amber-400 font-black italic"
+                            : ""
+                    }`}>
                       {t.title}
                     </p>
 
@@ -504,6 +581,20 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
                     }`}>
                       {t.priority}
                     </span>
+
+                    {/* Failed tag indicator */}
+                    {t.failed && (
+                      <span className="bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400 font-black text-[9px] px-1.5 py-0.5 rounded uppercase border border-red-200">
+                        {language === "vi" ? "Không hoàn thành" : "Failed"}
+                      </span>
+                    )}
+
+                    {/* Expired lock indicator */}
+                    {isTaskExpired(t) && (
+                      <span className="bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400 font-black text-[9px] px-1.5 py-0.5 rounded uppercase border border-amber-200 animate-pulse">
+                        {language === "vi" ? "Đã quá hạn (Khóa)" : "Overdue (Locked)"}
+                      </span>
+                    )}
 
                     {/* Recurrent tag indicator */}
                     {t.recurrenceId && (
@@ -685,7 +776,7 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Giờ kết thúc *</label>
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-455 uppercase mb-1">Giờ kết thúc *</label>
                     <input
                       type="time"
                       required
@@ -695,61 +786,6 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
                     />
                   </div>
                 </div>
-
-                {/* Recurrence generator system: ONLY active when creating a new task */}
-                {!editingTask && (
-                  <div className="border-t border-slate-100 dark:border-slate-700 pt-4">
-                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-455 uppercase mb-2">Tần suất lặp lại (Chọn thứ)</label>
-                    <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 bg-slate-50 dark:bg-slate-750 p-2 rounded-2xl border border-slate-100 dark:border-slate-700/60">
-                      {[
-                        { label: "T2", fullName: "Thứ 2" },
-                        { label: "T3", fullName: "Thứ 3" },
-                        { label: "T4", fullName: "Thứ 4" },
-                        { label: "T5", fullName: "Thứ 5" },
-                        { label: "T6", fullName: "Thứ 6" },
-                        { label: "T7", fullName: "Thứ 7" },
-                        { label: "CN", fullName: "Chủ nhật" },
-                      ].map((item) => {
-                        const isSel = selectedRepeats.includes(item.fullName);
-                        return (
-                          <button
-                            key={item.label}
-                            type="button"
-                            onClick={() => handleToggleDay(item.fullName)}
-                            className={`py-2 px-1 text-xs font-black rounded-lg cursor-pointer text-center border transition-all ${
-                              isSel 
-                                ? "bg-indigo-600 border-indigo-600 text-white shadow-xs" 
-                                : "border-slate-250 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700"
-                            }`}
-                          >
-                            {item.label}
-                          </button>
-                        );
-                      })}
-
-                      {/* Button Cả tuần */}
-                      <button
-                        type="button"
-                        onClick={handleSelectAllWeek}
-                        className={`py-2 px-1 text-xs font-black rounded-lg cursor-pointer text-center border transition-all col-span-1 ${
-                          selectedRepeats.length === DAYS_OF_WEEK_VI.length
-                            ? "bg-indigo-700 border-indigo-750 text-white shadow-xs animate-pulse" 
-                            : "border-indigo-150 dark:border-indigo-900/40 text-indigo-750 dark:text-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/20 hover:bg-indigo-50 dark:hover:bg-indigo-900/25"
-                        }`}
-                      >
-                        Cả tuần
-                      </button>
-                    </div>
-                    {selectedRepeats.length > 0 ? (
-                      <p className="text-[10px] text-indigo-600 dark:text-indigo-450 mt-2 font-bold flex items-center gap-1">
-                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-indigo-500 animate-ping" />
-                        <span>Kế hoạch lặp lại hàng tuần vào: {selectedRepeats.join(", ")}</span>
-                      </p>
-                    ) : (
-                      <p className="text-[10px] text-slate-450 dark:text-slate-550 mt-2 font-medium italic">Chưa chọn thứ lặp lại (Kế hoạch sẽ không lặp lại).</p>
-                    )}
-                  </div>
-                )}
 
                 {/* Actions bottom controls */}
                 <div className="flex gap-3 justify-end border-t border-slate-100 dark:border-slate-700 pt-4 mt-2">

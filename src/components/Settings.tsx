@@ -87,7 +87,9 @@ export default function Settings({
             .badge-normal { background-color: #eff6ff; color: #1e40af; }
             .badge-low { background-color: #f1f5f9; color: #475569; }
             .badge-done { background-color: #dcfce7; color: #166534; }
-            .badge-pending { background-color: #f1f5f9; color: #475569; }
+            .badge-pending { background-color: #eff6ff; color: #1e40af; }
+            .badge-failed { background-color: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+            .badge-expired { background-color: #fef3c7; color: #d97706; border: 1px solid #fde68a; }
           </style>
         </head>
         <body>
@@ -114,8 +116,25 @@ export default function Settings({
         else if (task.priority === "Quan trọng") priorityClass = "badge-important";
         else if (task.priority === "Thấp") priorityClass = "badge-low";
 
-        const statusLabel = task.completed ? t.completedStatus : t.pendingStatus;
-        const statusClass = task.completed ? "badge-done" : "badge-pending";
+        // Calculate expired state
+        const endStr = `${task.endDate}T${task.endTime || "23:59"}:00`;
+        const isExpired = !task.completed && !task.failed && (new Date(endStr).getTime() < new Date().getTime());
+
+        const statusLabel = task.completed 
+          ? t.completedStatus 
+          : task.failed 
+            ? (language === "vi" ? "Không hoàn thành" : "Incomplete")
+            : isExpired
+              ? (language === "vi" ? "Đã quá hạn (Khóa)" : "Overdue (Locked)")
+              : t.pendingStatus;
+
+        const statusClass = task.completed 
+          ? "badge-done" 
+          : task.failed 
+            ? "badge-failed" 
+            : isExpired
+              ? "badge-expired"
+              : "badge-pending";
 
         html += `
           <tr>

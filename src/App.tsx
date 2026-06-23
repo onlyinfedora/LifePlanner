@@ -19,6 +19,7 @@ import CalendarView from "./components/CalendarView";
 import Statistics from "./components/Statistics";
 import Profile from "./components/Profile";
 import Settings from "./components/Settings";
+import OverdueAlerts from "./components/OverdueAlerts";
 import { THEME_PRESETS, VisualStyleTheme } from "./utils/theme";
 
 export default function App() {
@@ -309,6 +310,8 @@ export default function App() {
 
       {/* Main interactive router canvas screen wrapper */}
       <main className="flex-1 overflow-x-hidden min-h-screen pb-12">
+        <OverdueAlerts tasks={tasks} language={language} theme={theme} />
+        
         <AnimatePresence mode="wait">
           <motion.div
             key={currentView}

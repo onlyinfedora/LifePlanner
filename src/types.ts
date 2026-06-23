@@ -20,10 +20,12 @@ export interface Task {
   startTime: string; // HH:MM
   endTime: string; // HH:MM
   completed: boolean;
+  failed?: boolean;
   recurrenceId?: string; // Links to recurrence definition
   recurrenceParentId?: string; // Links to original task
   createdAt: string;
   completedAt?: string;
+  failedAt?: string;
 }
 
 export interface TaskRecurrence {

@@ -241,8 +241,8 @@ export default function CalendarView({ userProfile, tasks, language = "vi", them
           <span><strong>Mẹo thao tác nhanh:</strong> Nhấp đúp chuột để tạo nhanh task. Kéo thả pills tiện lợi để đổi ngày làm việc.</span>
         </div>
         <div className="flex items-center gap-3 font-semibold select-none">
-          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-red-500 rounded-full inline-block"></span> Ngày Lễ</span>
-          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-slate-400 rounded-full inline-block"></span> Lịch m</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-red-500 rounded-full inline-block"></span> {language === "vi" ? "Ngày Lễ" : "Holidays"}</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-slate-400 rounded-full inline-block"></span> {language === "vi" ? "Lịch Âm" : "Lunar Calendar"}</span>
         </div>
       </div>
 
@@ -297,7 +297,7 @@ export default function CalendarView({ userProfile, tasks, language = "vi", them
                     </span>
 
                     {/* Vietnamese Lunar Date in bottom right of standard view */}
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500" title={`m lịch: Ngày ${lunarInfo.day} tháng ${lunarInfo.month}`}>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500" title={`Âm lịch: Ngày ${lunarInfo.day} tháng ${lunarInfo.month}`}>
                       {lunarInfo.day === 1 ? `1/${lunarInfo.month}` : lunarInfo.day}
                     </span>
                   </div>

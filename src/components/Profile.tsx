@@ -44,6 +44,63 @@ export default function Profile({
   
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+
+  const handleFileUpload = async (file: File) => {
+    if (!userProfile?.uid) {
+      alert(lang === "vi" ? "Vui lòng đăng nhập trước" : "Please login first");
+      return;
+    }
+    
+    if (file.size > 10 * 1024 * 1024) {
+      alert(lang === "vi" ? "Kích thước ảnh vượt quá giới hạn 10MB." : "File exceeds maximum size limits (10MB).");
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+    try {
+      const reader = new FileReader();
+      const base64Promise = new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = (err) => reject(err);
+      });
+      reader.readAsDataURL(file);
+      const avatarBase64 = await base64Promise;
+
+      const res = await fetch("/api/upload-avatar", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          userId: userProfile.uid,
+          avatarBase64
+        })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.url) {
+        setAvatar(data.url);
+        // Also immediately save to profile state database
+        try {
+          const docRef = doc(db, "users", userProfile.uid);
+          await updateDoc(docRef, { avatar: data.url });
+          setSuccess(lang === "vi" ? "Đã cập nhật ảnh đại diện mới thành công!" : "Successfully updated cover avatar!");
+          onRefreshProfile();
+          setTimeout(() => setSuccess(null), 3000);
+        } catch (dbErr) {
+          console.error("Failed saving avatar directly, user must click Save Changes:", dbErr);
+        }
+      } else {
+        alert(data.error || (lang === "vi" ? "Tải lên thất bại." : "Upload failed."));
+      }
+    } catch (err) {
+      console.error("Error uploading avatar file:", err);
+      alert(lang === "vi" ? "Gặp lỗi trong quá trình xử lý ảnh." : "Error encountered processing image.");
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
 
   const lang = language || "vi";
   const activeTheme = theme || "indigo-modern";
@@ -176,9 +233,18 @@ export default function Profile({
 
       {/* Hero profile card */}
       <div className={`${activePreset.cardStyle} p-6 rounded-3xl flex flex-col md:flex-row items-center gap-6 select-none`}>
-        <div className={`w-24 h-24 rounded-full text-4xl flex items-center justify-center shadow-inner border flex-shrink-0 relative ${activePreset.lightBg}`}>
-          {avatar.split(" ")[0]}
-          <div className={`absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-gradient-to-tr ${activePreset.gradient} text-white text-[11px] font-black flex items-center justify-center shadow-md`}>
+        <div className={`w-24 h-24 rounded-full overflow-hidden flex items-center justify-center shadow-inner border flex-shrink-0 relative bg-slate-100 dark:bg-slate-700`}>
+          {avatar.startsWith("/") || avatar.startsWith("http") || avatar.startsWith("data:image") ? (
+            <img 
+              src={avatar} 
+              alt="Avatar" 
+              className="w-full h-full object-cover" 
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <span className="text-4xl">{avatar.split(" ")[0]}</span>
+          )}
+          <div className={`absolute -bottom-1 -right-1 z-10 w-7 h-7 rounded-full bg-gradient-to-tr ${activePreset.gradient} text-white text-[11px] font-black flex items-center justify-center shadow-md`}>
             {calculatedLevel}
           </div>
         </div>
@@ -320,6 +386,54 @@ export default function Profile({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Custom File Uploader Drag & Drop widget */}
+            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <h3 className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+                {lang === "vi" ? "Hoặc tải lên ảnh chân dung của bạn" : "Or upload custom portrait photo"}
+              </h3>
+              
+              <div 
+                className="border-2 border-dashed border-slate-200 dark:border-slate-750 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-2xl p-4 text-center cursor-pointer transition-all bg-slate-50/50 dark:bg-slate-900/30 flex flex-col items-center justify-center relative hover:scale-[1.01]"
+                id="avatar-dnd-zone"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={async (e) => {
+                  e.preventDefault();
+                  if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    await handleFileUpload(e.dataTransfer.files[0]);
+                  }
+                }}
+                onClick={() => document.getElementById("avatar-file-input")?.click()}
+              >
+                <input 
+                  type="file"
+                  id="avatar-file-input"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    if (e.target.files && e.target.files[0]) {
+                      await handleFileUpload(e.target.files[0]);
+                    }
+                  }}
+                />
+                
+                <span className="text-2xl mb-1">📷</span>
+                <p className="text-[11px] font-bold text-slate-705 dark:text-slate-350">
+                  {lang === "vi" ? "Kéo & Thả ảnh đại diện hoặc Nhấp để chọn" : "Drag & Drop portrait photo or click to browse"}
+                </p>
+                <p className="text-[9px] text-slate-400 mt-0.5">
+                  PNG, JPG (Max 10 MB)
+                </p>
+
+                {isUploadingAvatar && (
+                  <div className="absolute inset-0 bg-white/90 dark:bg-slate-900/95 rounded-2xl flex items-center justify-center z-10 animate-fade-in">
+                    <span className="text-[10px] font-bold text-indigo-650 dark:text-indigo-400 animate-pulse">
+                      {lang === "vi" ? "Đang tải ảnh đại diện lên..." : "Uploading custom photo..."}
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
           

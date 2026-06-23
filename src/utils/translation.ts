@@ -151,7 +151,7 @@ export const TRANSLATIONS = {
     visualSection: "Chủ Đề & Giao Diện",
     selectThemeMode: "Bộ Sưu Tập Giao Diện Đặc Biệt",
     sysLanguage: "Ngôn ngữ hệ thống",
-    volConfig: "m thanh cảnh báo bíp bíp",
+    volConfig: "Âm thanh cảnh báo bíp bíp",
     volEnabled: "Đã bật",
     volDisabled: "Đã tắt",
     dataBackup: "Dữ Liệu & Bản Sao Lưu",

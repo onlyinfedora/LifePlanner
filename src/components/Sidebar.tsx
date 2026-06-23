@@ -107,8 +107,17 @@ export default function Sidebar({
           </div>
 
           <div className="p-4 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800">
-            <div className={`w-10 h-10 rounded-full text-lg flex items-center justify-center flex-shrink-0 ${activePreset.lightBg}`}>
-              {userProfile?.avatar ? userProfile.avatar.split(" ")[0] : "🦊"}
+            <div className={`w-10 h-10 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 bg-slate-100 dark:bg-slate-700`}>
+              {userProfile?.avatar && (userProfile.avatar.startsWith("/") || userProfile.avatar.startsWith("http") || userProfile.avatar.startsWith("data:image")) ? (
+                <img 
+                  src={userProfile.avatar} 
+                  alt="Avatar" 
+                  className="w-full h-full object-cover" 
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <span className="text-lg">{userProfile?.avatar ? userProfile.avatar.split(" ")[0] : "🦊"}</span>
+              )}
             </div>
             <div className="overflow-hidden">
               <p className={`font-bold text-sm truncate ${activePreset.textHeading}`}>{userProfile?.fullName || "Người dùng"}</p>
@@ -178,8 +187,17 @@ export default function Sidebar({
           <div className={`p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3 overflow-hidden ${
             collapsed ? "justify-center" : ""
           }`}>
-            <div className={`w-10 h-10 rounded-full text-lg flex items-center justify-center flex-shrink-0 ${activePreset.lightBg}`}>
-              {userProfile?.avatar ? userProfile?.avatar.split(" ")[0] : "🦊"}
+            <div className={`w-10 h-10 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 bg-slate-100 dark:bg-slate-700`}>
+              {userProfile?.avatar && (userProfile.avatar.startsWith("/") || userProfile.avatar.startsWith("http") || userProfile.avatar.startsWith("data:image")) ? (
+                <img 
+                  src={userProfile.avatar} 
+                  alt="Avatar" 
+                  className="w-full h-full object-cover" 
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <span className="text-lg">{userProfile?.avatar ? userProfile?.avatar.split(" ")[0] : "🦊"}</span>
+              )}
             </div>
             {!collapsed && (
               <div className="overflow-hidden">
