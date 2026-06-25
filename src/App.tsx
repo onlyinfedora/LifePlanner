@@ -44,7 +44,7 @@ export default function App() {
         const userDocRef = doc(db, "users", authUser.uid);
         const unsubscribeUser = onSnapshot(userDocRef, (docSnap) => {
           if (docSnap.exists()) {
-            setUserProfile(docSnap.data() as UserProfile);
+            setUserProfile({ uid: authUser.uid, ...docSnap.data() } as UserProfile);
           } else {
             // fallback profile in case profile registration is delayed
             setUserProfile({

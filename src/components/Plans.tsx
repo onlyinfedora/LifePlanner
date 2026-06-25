@@ -51,6 +51,11 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("10:00");
 
+  // Progress & Subtasks states
+  const [progress, setProgress] = useState<number>(0);
+  const [subtasksInput, setSubtasksInput] = useState<string>("");
+  const [tempSubtasks, setTempSubtasks] = useState<{ id: string; text: string; completed: boolean }[]>([]);
+
   // Recurrence State
   const [recurrenceType, setRecurrenceType] = useState<"none" | "daily" | "weekly" | "monthly" | "yearly">("none");
   const [selectedRepeats, setSelectedRepeats] = useState<string[]>([]); // ["Hai", "Ba", ...]
@@ -126,6 +131,19 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
     }
   };
 
+  const handleAddTempSubtask = () => {
+    if (!subtasksInput.trim()) return;
+    setTempSubtasks([
+      ...tempSubtasks,
+      { id: `st_${Date.now()}`, text: subtasksInput.trim(), completed: false }
+    ]);
+    setSubtasksInput("");
+  };
+
+  const handleRemoveTempSubtask = (id: string) => {
+    setTempSubtasks(tempSubtasks.filter(st => st.id !== id));
+  };
+
   const resetForm = () => {
     setTitle("");
     setDetails("");
@@ -137,6 +155,9 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
     setEndTime("10:00");
     setRecurrenceType("none");
     setSelectedRepeats([]);
+    setProgress(0);
+    setTempSubtasks([]);
+    setSubtasksInput("");
     setFormError(null);
     setEditingTask(null);
   };
@@ -166,7 +187,9 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
         endDate,
         startTime,
         endTime,
-        completed: editingTask ? editingTask.completed : false,
+        completed: progress === 100,
+        progress: progress,
+        subtasks: tempSubtasks,
         createdAt: editingTask ? editingTask.createdAt : new Date().toISOString(),
       } as any;
 
@@ -262,6 +285,9 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
     setEndTime(task.endTime);
     setRecurrenceType("none");
     setSelectedRepeats([]);
+    setProgress(task.progress || 0);
+    setTempSubtasks(task.subtasks || []);
+    setSubtasksInput("");
     setShowAddModal(true);
   };
 
@@ -284,11 +310,52 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
       const taskDoc = doc(db, "tasks", task.id);
       await updateDoc(taskDoc, {
         completed: !task.completed,
+        progress: !task.completed ? 100 : 0, // toggle to 100% or 0%
         completedAt: !task.completed ? new Date().toISOString() : null
       });
       triggerToast(task.completed 
         ? (language === "vi" ? "Đã khôi phục nhiệm vụ về trạng thái Đang Làm" : "Reverted task to active status") 
         : (language === "vi" ? "Chúc mừng bạn đã hoàn thành nhiệm vụ tuyệt vời này!" : "Congratulations on completing this plan!"));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleUpdateProgressDirectly = async (task: Task, prg: number) => {
+    if (task.failed) return;
+    try {
+      const taskDoc = doc(db, "tasks", task.id);
+      await updateDoc(taskDoc, {
+        progress: prg,
+        completed: prg === 100,
+        completedAt: prg === 100 ? new Date().toISOString() : null
+      });
+      triggerToast(`Đã cập nhật tiến độ kế hoạch thành ${prg}%!`);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleToggleSubtask = async (task: Task, subtaskId: string) => {
+    if (task.failed) return;
+    const updatedSubtasks = (task.subtasks || []).map(st => {
+      if (st.id === subtaskId) return { ...st, completed: !st.completed };
+      return st;
+    });
+
+    const completedCount = updatedSubtasks.filter(st => st.completed).length;
+    const totalCount = updatedSubtasks.length;
+    const calculatedProgress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : task.progress || 0;
+
+    try {
+      const taskDoc = doc(db, "tasks", task.id);
+      await updateDoc(taskDoc, {
+        subtasks: updatedSubtasks,
+        progress: calculatedProgress,
+        completed: calculatedProgress === 100,
+        completedAt: calculatedProgress === 100 ? new Date().toISOString() : null
+      });
+      triggerToast("Đã cập nhật nhiệm vụ con thành công!");
     } catch (err) {
       console.error(err);
     }
@@ -609,6 +676,85 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-1.5 max-w-xl font-medium">{t.details}</p>
                   )}
 
+                  {/* Interactive Progress Bar & Quick Adjusters */}
+                  <div className="mt-3 bg-slate-50/50 dark:bg-slate-900/20 border border-slate-100/50 dark:border-slate-700/30 p-3 rounded-xl max-w-xl">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">
+                      <span>Tiến độ kế hoạch: {t.progress || 0}%</span>
+                      {t.completed ? (
+                        <span className="text-emerald-500 font-extrabold flex items-center gap-0.5">✓ Hoàn thành</span>
+                      ) : t.failed ? (
+                        <span className="text-red-500 font-extrabold">✕ Thất bại</span>
+                      ) : (
+                        <span className="text-indigo-500 dark:text-indigo-400 font-extrabold">Đang thực hiện</span>
+                      )}
+                    </div>
+                    {/* Progress slider bar representation */}
+                    <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden mb-2">
+                      <div 
+                        className={`h-full transition-all duration-350 ${
+                          t.completed 
+                            ? "bg-emerald-500" 
+                            : (t.progress || 0) >= 75 
+                              ? "bg-indigo-500" 
+                              : (t.progress || 0) >= 50 
+                                ? "bg-sky-500" 
+                                : "bg-amber-500"
+                        }`} 
+                        style={{ width: `${t.progress || 0}%` }}
+                      />
+                    </div>
+                    {/* Quick percentage adjustment buttons */}
+                    {!t.completed && !t.failed && (
+                      <div className="flex items-center gap-1.5 mt-1 select-none">
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold uppercase mr-1">Đặt tiến độ:</span>
+                        {[0, 25, 50, 75, 100].map((prg) => (
+                          <button
+                            key={prg}
+                            onClick={() => handleUpdateProgressDirectly(t, prg)}
+                            className={`px-2 py-0.5 rounded text-[10px] font-extrabold border transition-all cursor-pointer ${
+                              (t.progress || 0) === prg
+                                ? "bg-indigo-600 border-indigo-600 text-white shadow-xs shadow-indigo-500/10"
+                                : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100"
+                            }`}
+                          >
+                            {prg}%
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Subtasks (Checklist) Rendering */}
+                  {t.subtasks && t.subtasks.length > 0 && (
+                    <div className="mt-3 space-y-2 max-w-xl">
+                      <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Nhiệm vụ con ({t.subtasks.filter(st => st.completed).length}/{t.subtasks.length}):</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50/30 dark:bg-slate-900/10 p-2 rounded-xl border border-slate-100/30 dark:border-slate-700/20">
+                        {t.subtasks.map((st) => (
+                          <div 
+                            key={st.id} 
+                            onClick={() => handleToggleSubtask(t, st.id)}
+                            className="flex items-center gap-2 p-1.5 rounded-lg bg-white dark:bg-slate-800/85 hover:bg-slate-50 dark:hover:bg-slate-700/55 transition-colors border border-slate-100/50 dark:border-slate-700/30 cursor-pointer"
+                          >
+                            <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center transition-all ${
+                              st.completed 
+                                ? "bg-indigo-600 border-indigo-600 text-white" 
+                                : "border-slate-300 dark:border-slate-600"
+                            }`}>
+                              {st.completed && <Check className="w-2.5 h-2.5 stroke-[3px]" />}
+                            </span>
+                            <span className={`text-[11px] font-medium truncate ${
+                              st.completed 
+                                ? "line-through text-slate-400 dark:text-slate-500" 
+                                : "text-slate-700 dark:text-slate-200"
+                            }`}>
+                              {st.text}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Timing block display */}
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400 dark:text-slate-500 mt-2 font-bold select-none">
                     <span className="flex items-center gap-1">
@@ -785,6 +931,82 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
                       className="w-full p-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
                     />
                   </div>
+                </div>
+
+                {/* Progress configuration in form */}
+                <div className="border-t border-slate-100 dark:border-slate-700 pt-3">
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase">Tiến độ kế hoạch ({progress}%)</label>
+                    <div className="flex gap-1.5">
+                      {[0, 25, 50, 75, 100].map(val => (
+                        <button
+                          type="button"
+                          key={val}
+                          onClick={() => setProgress(val)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${
+                            progress === val
+                              ? "bg-indigo-600 text-white"
+                              : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
+                          }`}
+                        >
+                          {val}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="25"
+                    value={progress}
+                    onChange={(e) => setProgress(parseInt(e.target.value, 10))}
+                    className="w-full h-1.5 bg-slate-100 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                  />
+                </div>
+
+                {/* Subtasks configuration in form */}
+                <div className="border-t border-slate-100 dark:border-slate-700 pt-3">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase mb-1">Danh sách nhiệm vụ con (Checklist)</label>
+                  <div className="flex gap-2 mb-2">
+                    <input
+                      type="text"
+                      placeholder="Nhập nhiệm vụ con..."
+                      value={subtasksInput}
+                      onChange={(e) => setSubtasksInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddTempSubtask();
+                        }
+                      }}
+                      className="flex-1 px-3 py-2 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddTempSubtask}
+                      className="px-3 bg-slate-900 hover:bg-slate-850 dark:bg-indigo-600 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                    >
+                      Thêm
+                    </button>
+                  </div>
+
+                  {tempSubtasks.length > 0 && (
+                    <div className="bg-slate-50 dark:bg-slate-900/40 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-1.5 max-h-40 overflow-y-auto">
+                      {tempSubtasks.map((st) => (
+                        <div key={st.id} className="flex items-center justify-between gap-2 p-1.5 bg-white dark:bg-slate-800 rounded-lg shadow-xs text-xs">
+                          <span className="text-slate-800 dark:text-slate-200 truncate pr-2 font-medium">{st.text}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTempSubtask(st.id)}
+                            className="text-red-500 hover:text-red-700 text-[10px] font-bold uppercase tracking-wider px-1"
+                          >
+                            Xóa
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Actions bottom controls */}

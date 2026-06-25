@@ -20,6 +20,8 @@ export interface Task {
   startTime: string; // HH:MM
   endTime: string; // HH:MM
   completed: boolean;
+  progress?: number; // 0, 25, 50, 75, 100
+  subtasks?: { id: string; text: string; completed: boolean }[];
   failed?: boolean;
   recurrenceId?: string; // Links to recurrence definition
   recurrenceParentId?: string; // Links to original task

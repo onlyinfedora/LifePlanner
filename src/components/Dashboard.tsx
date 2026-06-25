@@ -59,7 +59,7 @@ const DECORATIVE_QUOTES = [
 
 export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, language = "vi", theme = "indigo-modern" }: DashboardProps) {
   const [time, setTime] = useState(new Date());
-  const [selectedCity, setSelectedCity] = useState("Hà Nội");
+  const [selectedCity, setSelectedCity] = useState("Hồ Chí Minh");
   const [showCityInput, setShowCityInput] = useState(false);
   const [citySearchText, setCitySearchText] = useState("");
   const [mood, setMood] = useState<string | null>(null);
@@ -131,8 +131,14 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
     return localStorage.getItem("discipline_garden_last_watered") || "";
   });
 
-  const [prevCompletedCount, setPrevCompletedCount] = useState<number>(() => {
-    return tasks.filter(t => t.completed).length;
+  // Track rewarded task IDs in localStorage to avoid double-claiming rewards
+  const [rewardedTaskIds, setRewardedTaskIds] = useState<string[]>(() => {
+    try {
+      const stored = localStorage.getItem("discipline_rewarded_task_ids");
+      return stored ? JSON.parse(stored) : [];
+    } catch (e) {
+      return [];
+    }
   });
 
   // Automatically save garden state
@@ -164,11 +170,29 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
     localStorage.setItem("discipline_garden_exp", gardenExp.toString());
   }, [gardenExp]);
 
+  useEffect(() => {
+    localStorage.setItem("discipline_rewarded_task_ids", JSON.stringify(rewardedTaskIds));
+  }, [rewardedTaskIds]);
+
   // Synchronize completing tasks with resource rewards!
   useEffect(() => {
-    const currentCompleted = tasks.filter(t => t.completed).length;
-    if (currentCompleted > prevCompletedCount) {
-      const diff = currentCompleted - prevCompletedCount;
+    if (!tasks || tasks.length === 0) return;
+
+    const hasInitialized = localStorage.getItem("discipline_rewarded_task_ids") !== null;
+    const completedTasks = tasks.filter(t => t.completed);
+
+    if (!hasInitialized) {
+      // First time initializing: mark all existing completed tasks as rewarded
+      const existingCompletedIds = completedTasks.map(t => t.id);
+      setRewardedTaskIds(existingCompletedIds);
+      localStorage.setItem("discipline_rewarded_task_ids", JSON.stringify(existingCompletedIds));
+      return;
+    }
+
+    // Find completed tasks that haven't been rewarded yet
+    const unrewarded = completedTasks.filter(t => !rewardedTaskIds.includes(t.id));
+    if (unrewarded.length > 0) {
+      const diff = unrewarded.length;
       setWood(w => w + diff * 15);
       setStone(s => s + diff * 10);
       setWater(wt => wt + diff * 12);
@@ -187,11 +211,20 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
         setGardenLvl(nextLvl);
         return nextExp;
       });
-      
+
+      // Show toast
       showTriggerToast(`🎉 Nhận +${diff * 15} Gỗ, +${diff * 10} Đá, +${diff * 12} Nước, +${diff * 20} Vàng nhờ hoàn thành ${diff} kế hoạch!`);
+
+      // Update rewarded task IDs
+      setRewardedTaskIds(prev => {
+        const next = [...prev];
+        unrewarded.forEach(t => {
+          if (!next.includes(t.id)) next.push(t.id);
+        });
+        return next;
+      });
     }
-    setPrevCompletedCount(currentCompleted);
-  }, [tasks]);
+  }, [tasks, rewardedTaskIds]);
 
   // AI Executive Coach states
   const [aiAdvice, setAiAdvice] = useState<string>("");

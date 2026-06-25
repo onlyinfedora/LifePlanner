@@ -281,7 +281,7 @@ export default function Profile({
             
             {/* Fullname input */}
             <div>
-              <label className="block text-xs font-bold text-slate-450 uppercase mb-1.5 flex items-center gap-1.5 select-none">
+              <label className="block text-xs font-bold text-slate-500 dark:text-slate-300 uppercase mb-1.5 flex items-center gap-1.5 select-none">
                 <UserCircle className="w-4 h-4 text-slate-400" />
                 <span>{t.fullNameLabel} *</span>
               </label>
@@ -296,7 +296,7 @@ export default function Profile({
 
             {/* Vision purpose Vision input */}
             <div>
-              <label className="block text-xs font-bold text-slate-455 uppercase mb-1.5 flex items-center gap-1.5 select-none">
+              <label className="block text-xs font-bold text-slate-500 dark:text-slate-300 uppercase mb-1.5 flex items-center gap-1.5 select-none">
                 <Target className="w-4 h-4 text-slate-400" />
                 <span>{lang === "vi" ? "Sứ mệnh cuộc sống & Tuyên ngôn hành động" : "Slogan & Life Statement Campaign"}</span>
               </label>
@@ -312,7 +312,7 @@ export default function Profile({
             {/* Age & Gender Row */}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-450 uppercase mb-1.5 flex items-center gap-1.5 select-none font-semibold">
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-300 uppercase mb-1.5 flex items-center gap-1.5 select-none font-semibold">
                   <Hash className="w-4 h-4 text-slate-400" />
                   <span>{t.ageLabel}</span>
                 </label>
@@ -327,7 +327,7 @@ export default function Profile({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-450 uppercase mb-1.5 flex items-center gap-1.5 select-none font-semibold">
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-300 uppercase mb-1.5 flex items-center gap-1.5 select-none font-semibold">
                   <Activity className="w-4 h-4 text-slate-400" />
                   <span>{t.genderLabel}</span>
                 </label>
