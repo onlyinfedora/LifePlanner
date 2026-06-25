@@ -20,6 +20,7 @@ export interface Task {
   startTime: string; // HH:MM
   endTime: string; // HH:MM
   completed: boolean;
+  pinned?: boolean;
   progress?: number; // 0, 25, 50, 75, 100
   subtasks?: { id: string; text: string; completed: boolean }[];
   failed?: boolean;

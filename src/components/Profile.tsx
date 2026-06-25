@@ -65,34 +65,48 @@ export default function Profile({
         reader.onerror = (err) => reject(err);
       });
       reader.readAsDataURL(file);
-      const avatarBase64 = await base64Promise;
+      const originalBase64 = await base64Promise;
 
-      const res = await fetch("/api/upload-avatar", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          userId: userProfile.uid,
-          avatarBase64
-        })
+      const img = new Image();
+      img.src = originalBase64;
+      await new Promise((resolve) => {
+        img.onload = resolve;
       });
 
-      const data = await res.json();
-      if (res.ok && data.url) {
-        setAvatar(data.url);
-        // Also immediately save to profile state database
-        try {
-          const docRef = doc(db, "users", userProfile.uid);
-          await updateDoc(docRef, { avatar: data.url });
-          setSuccess(lang === "vi" ? "Đã cập nhật ảnh đại diện mới thành công!" : "Successfully updated cover avatar!");
-          onRefreshProfile();
-          setTimeout(() => setSuccess(null), 3000);
-        } catch (dbErr) {
-          console.error("Failed saving avatar directly, user must click Save Changes:", dbErr);
+      const canvas = document.createElement("canvas");
+      const MAX_SIZE = 256;
+      let width = img.width;
+      let height = img.height;
+
+      if (width > height) {
+        if (width > MAX_SIZE) {
+          height *= MAX_SIZE / width;
+          width = MAX_SIZE;
         }
       } else {
-        alert(data.error || (lang === "vi" ? "Tải lên thất bại." : "Upload failed."));
+        if (height > MAX_SIZE) {
+          width *= MAX_SIZE / height;
+          height = MAX_SIZE;
+        }
+      }
+
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx?.drawImage(img, 0, 0, width, height);
+      
+      const compressedBase64 = canvas.toDataURL("image/jpeg", 0.7);
+
+      setAvatar(compressedBase64);
+      // Also immediately save to profile state database
+      try {
+        const docRef = doc(db, "users", userProfile.uid);
+        await updateDoc(docRef, { avatar: compressedBase64 });
+        setSuccess(lang === "vi" ? "Đã cập nhật ảnh đại diện mới thành công!" : "Successfully updated cover avatar!");
+        onRefreshProfile();
+        setTimeout(() => setSuccess(null), 3000);
+      } catch (dbErr) {
+        console.error("Failed saving avatar directly, user must click Save Changes:", dbErr);
       }
     } catch (err) {
       console.error("Error uploading avatar file:", err);

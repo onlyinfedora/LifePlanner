@@ -19,7 +19,9 @@ import {
   Users,
   Grid,
   CheckCircle2,
-  Undo2
+  Undo2,
+  Pin,
+  Copy
 } from "lucide-react";
 import { collection, addDoc, doc, updateDoc, deleteDoc, writeBatch } from "firebase/firestore";
 import { db } from "../services/firebase";
@@ -384,6 +386,39 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
     }
   };
 
+  const handleTogglePin = async (task: Task) => {
+    try {
+      const taskDoc = doc(db, "tasks", task.id);
+      await updateDoc(taskDoc, { pinned: !task.pinned });
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleDuplicateTask = async (task: Task) => {
+    try {
+      const taskData = {
+        userId: userProfile.uid,
+        title: `${task.title} (Bản sao)`,
+        details: task.details,
+        category: task.category,
+        priority: task.priority,
+        startDate: task.startDate,
+        endDate: task.endDate,
+        startTime: task.startTime,
+        endTime: task.endTime,
+        completed: false,
+        progress: 0,
+        subtasks: task.subtasks?.map(st => ({ ...st, completed: false })) || [],
+        createdAt: new Date().toISOString()
+      };
+      await addDoc(collection(db, "tasks"), taskData);
+      triggerToast("Đã nhân bản kế hoạch!");
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const handleDeleteTask = async (taskId: string) => {
     if (confirm("Bạn có chắc chắn muốn xóa kế hoạch này?")) {
       try {
@@ -423,6 +458,9 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
 
     // Sorting
     result.sort((a, b) => {
+      if (a.pinned && !b.pinned) return -1;
+      if (!a.pinned && b.pinned) return 1;
+
       if (sortBy === "date") {
         return `${a.startDate}T${a.startTime}`.localeCompare(`${b.startDate}T${b.startTime}`);
       }
@@ -618,6 +656,11 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
 
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2">
+                    {t.pinned && (
+                      <span className="text-amber-500" title="Đã ghim">
+                        <Pin className="w-3.5 h-3.5 fill-amber-500" />
+                      </span>
+                    )}
                     <p className={`text-sm font-bold text-slate-800 dark:text-white ${
                       t.completed 
                         ? "line-through text-slate-400 dark:text-slate-500 font-normal" 
@@ -770,8 +813,24 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
 
               </div>
 
-              {/* Manipulation controls (Edit, Delete) */}
+              {/* Manipulation controls (Edit, Delete, Pin, Duplicate) */}
               <div className="flex items-center justify-end gap-2 border-t md:border-t-0 border-slate-50 dark:border-slate-700/60 pt-3 md:pt-0">
+                <button
+                  onClick={() => handleTogglePin(t)}
+                  className={`p-2 border border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl cursor-pointer ${
+                    t.pinned ? "text-amber-500 bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800" : ""
+                  }`}
+                  title={t.pinned ? "Bỏ ghim" : "Ghim lên đầu"}
+                >
+                  <Pin className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => handleDuplicateTask(t)}
+                  className="p-2 border border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl cursor-pointer"
+                  title="Nhân bản kế hoạch"
+                >
+                  <Copy className="w-4 h-4" />
+                </button>
                 <button
                   onClick={() => handleToggleComplete(t)}
                   className={`p-2 border border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl cursor-pointer ${

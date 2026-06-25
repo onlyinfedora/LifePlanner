@@ -69,67 +69,16 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
   const [moodTab, setMoodTab] = useState<"7days" | "30days">("7days");
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
-  // Discipline Garden Game States
-  const [gardenGrid, setGardenGrid] = useState<(any | null)[]>(() => {
-    try {
-      const stored = localStorage.getItem("discipline_garden_grid");
-      if (stored) return JSON.parse(stored);
-    } catch (e) {}
-    return Array(12).fill(null);
-  });
-
-  const [wood, setWood] = useState<number>(() => {
-    try {
-      const stored = localStorage.getItem("discipline_garden_wood");
-      if (stored) return parseInt(stored, 10);
-    } catch (e) {}
-    return 30; // starting wood
-  });
-
-  const [stone, setStone] = useState<number>(() => {
-    try {
-      const stored = localStorage.getItem("discipline_garden_stone");
-      if (stored) return parseInt(stored, 10);
-    } catch (e) {}
-    return 20; // starting stone
-  });
-
-  const [water, setWater] = useState<number>(() => {
-    try {
-      const stored = localStorage.getItem("discipline_garden_water");
-      if (stored) return parseInt(stored, 10);
-    } catch (e) {}
-    return 25; // starting water
-  });
-
-  const [coins, setCoins] = useState<number>(() => {
-    try {
-      const stored = localStorage.getItem("discipline_garden_coins");
-      if (stored) return parseInt(stored, 10);
-    } catch (e) {}
-    return 100; // starting coins
-  });
-
-  const [gardenLvl, setGardenLvl] = useState<number>(() => {
-    try {
-      const stored = localStorage.getItem("discipline_garden_lvl");
-      if (stored) return parseInt(stored, 10);
-    } catch (e) {}
-    return 1;
-  });
-
-  const [gardenExp, setGardenExp] = useState<number>(() => {
-    try {
-      const stored = localStorage.getItem("discipline_garden_exp");
-      if (stored) return parseInt(stored, 10);
-    } catch (e) {}
-    return 0;
-  });
-
-  const [selectedShopItem, setSelectedShopItem] = useState<any | null>(null);
-  const [lastWateredTime, setLastWateredTime] = useState<string>(() => {
-    return localStorage.getItem("discipline_garden_last_watered") || "";
-  });
+  // RPG Hero Game States
+  const [heroHp, setHeroHp] = useState<number>(() => parseInt(localStorage.getItem("rpg_hero_hp") || "100"));
+  const [heroLvl, setHeroLvl] = useState<number>(() => parseInt(localStorage.getItem("rpg_hero_lvl") || "1"));
+  const [heroExp, setHeroExp] = useState<number>(() => parseInt(localStorage.getItem("rpg_hero_exp") || "0"));
+  const [heroGold, setHeroGold] = useState<number>(() => parseInt(localStorage.getItem("rpg_hero_gold") || "0"));
+  
+  const [monsterHp, setMonsterHp] = useState<number>(() => parseInt(localStorage.getItem("rpg_monster_hp") || "50"));
+  const [monsterMaxHp, setMonsterMaxHp] = useState<number>(() => parseInt(localStorage.getItem("rpg_monster_max_hp") || "50"));
+  const [monsterName, setMonsterName] = useState<string>(() => localStorage.getItem("rpg_monster_name") || "Quái Vật Lười Biếng");
+  const [monsterEmoji, setMonsterEmoji] = useState<string>(() => localStorage.getItem("rpg_monster_emoji") || "🧌");
 
   // Track rewarded task IDs in localStorage to avoid double-claiming rewards
   const [rewardedTaskIds, setRewardedTaskIds] = useState<string[]>(() => {
@@ -141,40 +90,37 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
     }
   });
 
-  // Automatically save garden state
+  // Automatically save RPG state
   useEffect(() => {
-    localStorage.setItem("discipline_garden_grid", JSON.stringify(gardenGrid));
-  }, [gardenGrid]);
-
-  useEffect(() => {
-    localStorage.setItem("discipline_garden_wood", wood.toString());
-  }, [wood]);
-
-  useEffect(() => {
-    localStorage.setItem("discipline_garden_stone", stone.toString());
-  }, [stone]);
-
-  useEffect(() => {
-    localStorage.setItem("discipline_garden_water", water.toString());
-  }, [water]);
-
-  useEffect(() => {
-    localStorage.setItem("discipline_garden_coins", coins.toString());
-  }, [coins]);
-
-  useEffect(() => {
-    localStorage.setItem("discipline_garden_lvl", gardenLvl.toString());
-  }, [gardenLvl]);
-
-  useEffect(() => {
-    localStorage.setItem("discipline_garden_exp", gardenExp.toString());
-  }, [gardenExp]);
-
-  useEffect(() => {
+    localStorage.setItem("rpg_hero_hp", heroHp.toString());
+    localStorage.setItem("rpg_hero_lvl", heroLvl.toString());
+    localStorage.setItem("rpg_hero_exp", heroExp.toString());
+    localStorage.setItem("rpg_hero_gold", heroGold.toString());
+    localStorage.setItem("rpg_monster_hp", monsterHp.toString());
+    localStorage.setItem("rpg_monster_max_hp", monsterMaxHp.toString());
+    localStorage.setItem("rpg_monster_name", monsterName);
+    localStorage.setItem("rpg_monster_emoji", monsterEmoji);
     localStorage.setItem("discipline_rewarded_task_ids", JSON.stringify(rewardedTaskIds));
-  }, [rewardedTaskIds]);
+  }, [heroHp, heroLvl, heroExp, heroGold, monsterHp, monsterMaxHp, monsterName, monsterEmoji, rewardedTaskIds]);
 
-  // Synchronize completing tasks with resource rewards!
+  const MONSTERS = [
+    { name: "Quái Vật Lười Biếng", emoji: "🧌" },
+    { name: "Trì Hoãn Đại Vương", emoji: "🐌" },
+    { name: "Ác Quỷ Mất Tập Trung", emoji: "🦇" },
+    { name: "Bóng Ma Tiêu Cực", emoji: "👻" },
+    { name: "Rồng Sợ Hãi", emoji: "🐉" },
+  ];
+
+  const spawnNewMonster = (lvl: number) => {
+    const newMaxHp = 50 + (lvl - 1) * 20;
+    const randMonster = MONSTERS[Math.floor(Math.random() * MONSTERS.length)];
+    setMonsterMaxHp(newMaxHp);
+    setMonsterHp(newMaxHp);
+    setMonsterName(randMonster.name);
+    setMonsterEmoji(randMonster.emoji);
+  };
+
+  // Synchronize completing tasks with RPG combat
   useEffect(() => {
     if (!tasks || tasks.length === 0) return;
 
@@ -193,27 +139,45 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
     const unrewarded = completedTasks.filter(t => !rewardedTaskIds.includes(t.id));
     if (unrewarded.length > 0) {
       const diff = unrewarded.length;
-      setWood(w => w + diff * 15);
-      setStone(s => s + diff * 10);
-      setWater(wt => wt + diff * 12);
-      setCoins(c => c + diff * 20);
       
-      setGardenExp(e => {
-        let nextExp = e + diff * 35;
-        let nextLvl = gardenLvl;
-        while (nextExp >= nextLvl * 100) {
-          nextExp -= nextLvl * 100;
-          nextLvl += 1;
-          setTimeout(() => {
-            showTriggerToast(`🎉 Tuyệt vời! Bạn được thăng cấp lên Cấp ${nextLvl} Đồi Kỷ Luật!`);
-          }, 600);
-        }
-        setGardenLvl(nextLvl);
-        return nextExp;
-      });
+      // Calculate combat
+      const damage = diff * 25;
+      const goldGained = diff * 15;
+      const expGained = diff * 35;
 
-      // Show toast
-      showTriggerToast(`🎉 Nhận +${diff * 15} Gỗ, +${diff * 10} Đá, +${diff * 12} Nước, +${diff * 20} Vàng nhờ hoàn thành ${diff} kế hoạch!`);
+      let newMonsterHp = monsterHp - damage;
+      let newHeroGold = heroGold + goldGained;
+      let newHeroExp = heroExp + expGained;
+      let newHeroLvl = heroLvl;
+
+      let killedMonster = false;
+      if (newMonsterHp <= 0) {
+        killedMonster = true;
+        newHeroGold += 50; // Boss kill bonus
+        newHeroExp += 50;
+      }
+
+      // Level up logic
+      while (newHeroExp >= newHeroLvl * 100) {
+        newHeroExp -= newHeroLvl * 100;
+        newHeroLvl += 1;
+        setHeroHp(100); // Heal on level up
+        setTimeout(() => {
+          showTriggerToast(`🎉 Thăng cấp! Anh hùng của bạn đã đạt cấp ${newHeroLvl}!`);
+        }, 600);
+      }
+
+      setHeroExp(newHeroExp);
+      setHeroLvl(newHeroLvl);
+      setHeroGold(newHeroGold);
+
+      if (killedMonster) {
+        showTriggerToast(`⚔️ Tiêu diệt quái vật! Nhận ${goldGained + 50} Vàng và ${expGained + 50} EXP!`);
+        spawnNewMonster(newHeroLvl);
+      } else {
+        setMonsterHp(newMonsterHp);
+        showTriggerToast(`⚔️ Tấn công quái vật! Gây ${damage} sát thương. Nhận ${goldGained} Vàng!`);
+      }
 
       // Update rewarded task IDs
       setRewardedTaskIds(prev => {
@@ -224,51 +188,7 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
         return next;
       });
     }
-  }, [tasks, rewardedTaskIds]);
-
-  // AI Executive Coach states
-  const [aiAdvice, setAiAdvice] = useState<string>("");
-  const [fetchingAiAdvice, setFetchingAiAdvice] = useState(false);
-
-  const handleFetchAiAdvice = async () => {
-    setFetchingAiAdvice(true);
-    setAiAdvice("");
-    try {
-      const res = await fetch("/api/ai-advice", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lang: language,
-          userProfile,
-          tasksInfo: {
-            totalCount: tasks.length,
-            completedCount: tasks.filter(t => t.completed).length,
-            overdueCount: tasks.filter(t => {
-              if (t.completed || t.failed) return false;
-              const endStr = `${t.endDate}T${t.endTime || "23:59"}:00`;
-              return new Date(endStr).getTime() < new Date().getTime();
-            }).length,
-            streak: computeStreakCount()
-          }
-        })
-      });
-      const data = await res.json();
-      if (data.advice) {
-        setAiAdvice(data.advice);
-      } else {
-        setAiAdvice(language === "vi" 
-          ? "Hiện chưa tải được khuyến nghị từ Cố vấn Trí tuệ Nhân tạo." 
-          : "Failed to retrieve coaching advice.");
-      }
-    } catch (err) {
-      console.error(err);
-      setAiAdvice(language === "vi" 
-        ? "Kết nối mạng gặp vấn đề. Lần sau hãy thử lại nhé!" 
-        : "Network connection fail. Retry later!");
-    } finally {
-      setFetchingAiAdvice(false);
-    }
-  };
+  }, [tasks, rewardedTaskIds, monsterHp, heroGold, heroExp, heroLvl]);
 
   // Weather API states
   const [weatherData, setWeatherData] = useState<{
@@ -954,192 +874,64 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
         </div>
 
       </div>
-              {/* 5. Interactive Gamification System: Discipline Garden (Khu Vườn Kỷ Luật) */}
-      <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 p-6 rounded-3xl shadow-sm" id="widget-discipline-garden">
+      {/* 5. Interactive Gamification System: RPG Hero Journey */}
+      <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 p-6 rounded-3xl shadow-sm" id="widget-rpg-journey">
         
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between border-b border-rose-100/10 dark:border-slate-700/60 pb-4 mb-5 gap-3">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between border-b border-indigo-100/30 dark:border-slate-700/60 pb-4 mb-5 gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Sprout className="w-5 h-5 text-emerald-600 dark:text-emerald-450 animate-bounce" />
-              <span className="text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Hệ thống động lực & Gamification</span>
+              <Sword className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+              <span className="text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Hành Trình Anh Hùng</span>
             </div>
-            <h3 className="text-base font-bold text-slate-800 dark:text-white mt-1">Đồi Kỷ Luật & Khu Vườn Hành Động</h3>
-            <p className="text-xs text-slate-500 mt-1 dark:text-slate-400">Hoàn thành kế hoạch thực tế để nhận Gỗ, Đá, Nước, Vàng và gieo mầm xây dựng thành trì của riêng bạn!</p>
-          </div>
-          <button 
-            type="button" 
-            onClick={handleResetGarden}
-            className="px-3 py-1.5 border border-rose-100 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-500 dark:text-rose-400 rounded-xl text-[10px] font-bold cursor-pointer transition-colors"
-          >
-            Đặt lại đồi 🧹
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Main Visual Grass Field: Left side (2 Columns) */}
-          <div className="lg:col-span-2 flex flex-col justify-between">
-            <div className="bg-emerald-50/60 dark:bg-emerald-950/15 border border-emerald-100/60 dark:border-emerald-900/40 p-4 rounded-3xl shadow-inner min-h-[310px] flex flex-col justify-between relative overflow-hidden">
-              {/* Background garden decorative grid cells line */}
-              <div className="absolute inset-0 pointer-events-none grid grid-cols-4 grid-rows-3 opacity-20 dark:opacity-10">
-                {Array(12).fill(0).map((_, i) => (
-                  <div key={i} className="border border-emerald-300 dark:border-emerald-700 m-0.5 rounded-lg" />
-                ))}
-              </div>
-
-              {/* Main Interactive Grid */}
-              <div className="grid grid-cols-4 gap-3 relative z-10 my-auto">
-                {gardenGrid.map((item, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handlePlaceItem(idx)}
-                    title={item ? `${item.name} | Click để giải phóng đất` : "Đất trống | Bấm để gieo trồng / xây dựng"}
-                    className={`h-20 flex flex-col items-center justify-center rounded-2xl relative border transition-all duration-300 hover:scale-105 active:scale-95 group focus:outline-none ${
-                      item 
-                        ? "bg-white dark:bg-slate-800 border-indigo-150/40 dark:border-indigo-900/40 shadow-xs" 
-                        : "bg-emerald-100/30 hover:bg-emerald-100 hover:border-emerald-300 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/50 border-emerald-200/50 dark:border-emerald-900/20 border-dashed"
-                    }`}
-                  >
-                    {item ? (
-                      <>
-                        <span className="text-3.5xl filter drop-shadow select-none animate-bounce" style={{ animationDuration: `${2 + (idx % 3)}s` }}>{item.emoji}</span>
-                        <span className="text-[9px] text-slate-500 dark:text-slate-400 font-extrabold mt-0.5 line-clamp-1 truncate max-w-[95%]">{item.name}</span>
-                        {/* Dismantle overlay tooltip */}
-                        <span className="absolute inset-0 bg-rose-600/90 text-white text-[8px] font-bold flex items-center justify-center rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity">
-                          Giải phóng 🧹
-                        </span>
-                      </>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center opacity-45 group-hover:opacity-90 transition-opacity">
-                        <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        <span className="text-[8px] font-black text-emerald-700/80 dark:text-emerald-400 mt-1">Gieo gieo</span>
-                      </div>
-                    )}
-                  </button>
-                ))}
-              </div>
-
-              {/* Tips block */}
-              <div className="mt-3 relative z-10 flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-405 self-start">
-                <Info className="w-3.5 h-3.5 flex-shrink-0" />
-                <span>Mẹo: Hoàn thành 1 kế hoạch thực tế để hồi phục tài nguyên lập tức! Mỗi ô đất trống có thể gieo trồng nhiều lần.</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Core Store, Inventory & Caring Panel: Right side (1 Column) */}
-          <div className="flex flex-col justify-between space-y-4">
-            
-            {/* 1. Level & EXP Level Card */}
-            <div className="bg-slate-50 dark:bg-slate-750 border border-slate-100 dark:border-slate-700/80 p-4 rounded-2xl">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-1.5">
-                  <Trophy className="w-4 h-4 text-amber-500 fill-amber-500" />
-                  <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase">Cấp Đồi Kỷ Luật</span>
-                </div>
-                <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-full select-none">
-                  Cấp {gardenLvl}
-                </span>
-              </div>
-
-              {/* Level progress bar */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[10px] font-extrabold text-slate-400">
-                  <span>
-                    {gardenLvl === 1 ? "Học Giả Mới Gieo" : gardenLvl === 2 ? "Chăm Chỉ Chuyên Cần" : gardenLvl === 3 ? "Thủ Lĩnh Bản Lĩnh" : gardenLvl === 4 ? "Kiến Trúc Sư Tinh Anh" : "Thánh Thượng Nhân Trí"}
-                  </span>
-                  <span>{gardenExp} / {gardenLvl * 100} EXP</span>
-                </div>
-                <div className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-indigo-600 dark:bg-indigo-500 rounded-full transition-all duration-300"
-                    style={{ width: `${Math.min(100, (gardenExp / (gardenLvl * 100)) * 100)}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 2. Resources Inventory */}
-            <div className="grid grid-cols-4 gap-2">
-              <div className="bg-slate-50/50 dark:bg-slate-755 p-2 rounded-xl border border-slate-100 dark:border-slate-700/40 text-center">
-                <span className="text-sm">🪵</span>
-                <p className="text-[9px] font-black text-slate-400 mt-1 uppercase">Gỗ</p>
-                <p className="text-xs font-black text-slate-800 dark:text-white mt-0.5">{wood}</p>
-              </div>
-              <div className="bg-slate-50/50 dark:bg-slate-755 p-2 rounded-xl border border-slate-100 dark:border-slate-700/40 text-center">
-                <span className="text-sm">🪨</span>
-                <p className="text-[9px] font-black text-slate-400 mt-1 uppercase">Đá</p>
-                <p className="text-xs font-black text-slate-800 dark:text-white mt-0.5">{stone}</p>
-              </div>
-              <div className="bg-slate-50/50 dark:bg-slate-755 p-2 rounded-xl border border-slate-100 dark:border-slate-700/40 text-center">
-                <span className="text-xs">💧</span>
-                <p className="text-[9px] font-black text-slate-400 mt-1 uppercase">Nước</p>
-                <p className="text-xs font-black text-slate-800 dark:text-white mt-0.5">{water}</p>
-              </div>
-              <div className="bg-slate-50/50 dark:bg-slate-755 p-2 rounded-xl border border-slate-100 dark:border-slate-700/40 text-center">
-                <span className="text-xs">🪙</span>
-                <p className="text-[9px] font-black text-slate-400 mt-1 uppercase">Vàng</p>
-                <p className="text-xs font-black text-slate-850 dark:text-white mt-0.5">{coins}</p>
-              </div>
-            </div>
-
-            {/* 3. Daily Watering Care Welfare Option */}
-            <button
-              onClick={handleWatering}
-              className="w-full py-2 bg-gradient-to-tr from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold cursor-pointer shadow-md transition-all flex items-center justify-center gap-1.5"
-            >
-              <Droplet className="w-3.5 h-3.5 animate-pulse" />
-              <span>💧 Tưới nước dưỡng Đồi (Mỗi 4h)</span>
-            </button>
-
-            {/* 4. Shop Workshop Lists Selection */}
-            <div className="border-t border-slate-100 dark:border-slate-700 pt-3">
-              <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest block mb-2">Cửa hàng hạt giống & Công trình</span>
-              <div className="space-y-1.5 max-h-[140px] overflow-y-auto pr-1">
-                {SHOP_ITEMS.map((item) => {
-                  const cannotAfford = wood < (item.cost.wood || 0) || stone < (item.cost.stone || 0) || water < (item.cost.water || 0) || coins < (item.cost.coins || 0);
-                  const isSel = selectedShopItem?.id === item.id;
-                  const reqLvl = item.reqLevel && gardenLvl < item.reqLevel;
-
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => setSelectedShopItem(isSel ? null : item)}
-                      disabled={!!reqLvl}
-                      className={`w-full p-2 border rounded-xl text-left flex items-center justify-between transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                        isSel 
-                          ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-400 shadow-sm" 
-                          : "border-slate-100 dark:border-slate-700 hover:bg-slate-50/50 dark:hover:bg-slate-700/25 text-slate-700 dark:text-slate-300"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl filter drop-shadow-sm">{item.emoji}</span>
-                        <div>
-                          <p className="text-[11px] font-black">{item.name}</p>
-                          <p className="text-[8px] text-slate-400 dark:text-slate-550 italic font-medium">{item.desc}</p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="flex flex-wrap gap-1 justify-end text-[8px] font-extrabold text-slate-500">
-                          {item.cost.wood > 0 && <span>🪵{item.cost.wood}</span>}
-                          {item.cost.stone > 0 && <span>🪨{item.cost.stone}</span>}
-                          {item.cost.water > 0 && <span>💧{item.cost.water}</span>}
-                          {item.cost.coins > 0 && <span>🪙{item.cost.coins}</span>}
-                        </div>
-                        {reqLvl ? (
-                          <span className="text-[8px] font-black text-rose-500">Cần Đồi Cấp {item.reqLevel}</span>
-                        ) : (
-                          <span className="text-[8px] font-bold text-emerald-600 dark:text-emerald-400">+{item.expReward} EXP</span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
+            <h3 className="text-base font-bold text-slate-800 dark:text-white mt-1">Đánh Bại Lười Biếng</h3>
+            <p className="text-xs text-slate-500 mt-1 dark:text-slate-400">Hoàn thành kế hoạch thực tế để gây sát thương, nhận vàng và thăng cấp!</p>
           </div>
         </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Hero Section */}
+          <div className="bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100/50 dark:border-indigo-900/40 p-4 rounded-3xl flex items-center justify-between shadow-inner">
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 rounded-2xl bg-indigo-200 dark:bg-indigo-800 flex items-center justify-center text-3xl shadow-md border-2 border-indigo-300 dark:border-indigo-700">
+                🛡️
+              </div>
+              <div>
+                <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-0.5">Anh Hùng</p>
+                <p className="text-sm font-bold text-slate-800 dark:text-white leading-tight">{userProfile?.fullName || "Bạn"}</p>
+                <div className="flex items-center gap-2 mt-1.5">
+                  <span className="text-[10px] font-black bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded uppercase">Lv. {heroLvl}</span>
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">🪙 {heroGold}</span>
+                </div>
+              </div>
+            </div>
+            <div className="text-right w-1/3">
+              <div className="mb-1 text-[9px] font-bold text-indigo-600 dark:text-indigo-400">{heroExp} / {heroLvl * 100} EXP</div>
+              <div className="w-full bg-indigo-100 dark:bg-indigo-900/60 rounded-full h-1.5">
+                <div className="bg-indigo-500 h-1.5 rounded-full transition-all duration-300" style={{ width: `${Math.min(100, (heroExp / (heroLvl * 100)) * 100)}%` }} />
+              </div>
+            </div>
+          </div>
+
+          {/* Monster Section */}
+          <div className="bg-rose-50/50 dark:bg-rose-950/20 border border-rose-100/50 dark:border-rose-900/40 p-4 rounded-3xl flex items-center justify-between shadow-inner">
+            <div className="text-left w-1/3">
+              <div className="mb-1 text-[9px] font-bold text-rose-600 dark:text-rose-400">{monsterHp} / {monsterMaxHp} HP</div>
+              <div className="w-full bg-rose-100 dark:bg-rose-900/60 rounded-full h-1.5 flex justify-end">
+                <div className="bg-rose-500 h-1.5 rounded-full transition-all duration-300" style={{ width: `${Math.min(100, Math.max(0, (monsterHp / monsterMaxHp) * 100))}%` }} />
+              </div>
+            </div>
+            <div className="flex items-center gap-4 flex-row-reverse">
+              <div className="w-16 h-16 rounded-2xl bg-rose-200 dark:bg-rose-900 flex items-center justify-center text-4xl shadow-md border-2 border-rose-300 dark:border-rose-700 animate-bounce" style={{ animationDuration: "2s" }}>
+                {monsterEmoji}
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest mb-0.5">Kẻ Thù</p>
+                <p className="text-sm font-bold text-slate-800 dark:text-white leading-tight">{monsterName}</p>
+                <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400 mt-1">Đang tấn công!</p>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* 3. Stat Counts Metrics Grid row (7 metrics) */}
@@ -1454,85 +1246,6 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
           </div>
         </div>
 
-      </div>
-
-      {/* 6. AI Advisor / Mentor Panel (Moved to the end of the Dashboard) */}
-      <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 p-6 rounded-3xl shadow-sm flex flex-col justify-between mt-6" id="widget-ai-advisor">
-        <div>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 mb-1">
-              <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400 animate-pulse" />
-              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">
-                {language === "vi" ? "Trí Tuệ Nhân Tạo Khuyến Nghị & Cố Vấn" : "AI Cognitive Mentoring & Guide"}
-              </span>
-            </div>
-            <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30 px-2 py-0.5 rounded-full select-none">
-              Gemini 3.5 Active
-            </span>
-          </div>
-          
-          <h3 className="text-base font-bold text-slate-800 dark:text-white mt-1">
-            {language === "vi" ? "Trình Cố Vấn Hành Động Thông Minh" : "Action Coach & Decisive Mentor"}
-          </h3>
-          
-          <p className="text-xs text-slate-550 dark:text-slate-400 mt-1 leading-relaxed">
-            {language === "vi" 
-              ? "Dựa trên số lượng kế hoạch hoàn thành, chuỗi kỉ luật liên tục, nhiệm vụ quá hạn và tâm trạng để đưa ra các phân tích chiến thuật, thúc đẩy hiệu lực hành động cao độ và ngăn ngừa trì hoãn."
-              : "Analyzes logs, mood checks, overdue markers, and discipline streaks to furnish razor-sharp behavioral recommendations to overcome delay and optimize high focus."}
-          </p>
-
-          {/* AI Output Box */}
-          <div className="mt-4 p-4 rounded-2xl border border-dashed border-indigo-150 dark:border-indigo-900/60 bg-gradient-to-tr from-slate-50/50 to-indigo-50/10 dark:from-slate-900/40 dark:to-indigo-950/10 min-h-[110px] flex flex-col justify-center relative">
-            {fetchingAiAdvice ? (
-              <div className="flex flex-col items-center justify-center py-4 space-y-2 select-none">
-                <div className="w-8 h-8 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin" />
-                <span className="text-xs font-bold text-indigo-650 dark:text-indigo-400 animate-pulse">
-                  {language === "vi" ? "Gemini đang phân tích dữ liệu hành vi của bạn..." : "Gemini is analyzing your behavior files..."}
-                </span>
-              </div>
-            ) : aiAdvice ? (
-              <motion.div 
-                initial={{ opacity: 0, y: 5 }} 
-                animate={{ opacity: 1, y: 0 }}
-                className="space-y-2"
-              >
-                <p className="text-xs font-bold font-mono text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
-                  <span>💡 Lời khuyên cố vấn hành động:</span>
-                </p>
-                <p className="text-xs font-medium text-slate-700 dark:text-slate-200 leading-relaxed italic pr-2">
-                  "{aiAdvice}"
-                </p>
-              </motion.div>
-            ) : (
-              <div className="text-center py-3 text-slate-400 select-none">
-                <p className="text-xl mb-1 mt-1">🧠</p>
-                <p className="text-[11px] font-bold">
-                  {language === "vi" 
-                    ? "Chưa khởi dịch phân tích ngày hôm nay." 
-                    : "No registered coach feedback yet."}
-                </p>
-                <p className="text-[9px] text-slate-400 mt-0.5">
-                  {language === "vi" 
-                    ? "Nhấp nút bên dưới để yêu cầu Cố vấn Gemini phân tích hành trình" 
-                    : "Click below to request the Gemini smart analysis"}
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-5 border-t border-slate-100 dark:border-slate-700/60 pt-4 flex justify-end">
-          <button
-            onClick={handleFetchAiAdvice}
-            disabled={fetchingAiAdvice}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold text-xs cursor-pointer shadow-md transition-all flex items-center gap-2 select-none disabled:opacity-50"
-          >
-            <Sparkles className="w-4 h-4 text-amber-300" />
-            <span>
-              {language === "vi" ? "Yêu cầu Trình cố vấn phân tích" : "Query Mentor Analysis"}
-            </span>
-          </button>
-        </div>
       </div>
 
     </div>
