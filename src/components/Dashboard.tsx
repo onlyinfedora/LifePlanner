@@ -28,7 +28,8 @@ import {
   Sprout,
   Info,
   Trophy,
-  Droplet
+  Droplet,
+  Sword
 } from "lucide-react";
 import { convertSolarToLunar, getHolidaysForDay } from "../utils/lunarCalendar";
 import { showBrowserNotification } from "../services/notification";
@@ -70,13 +71,13 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   // RPG Hero Game States
-  const [heroHp, setHeroHp] = useState<number>(() => parseInt(localStorage.getItem("rpg_hero_hp") || "100"));
-  const [heroLvl, setHeroLvl] = useState<number>(() => parseInt(localStorage.getItem("rpg_hero_lvl") || "1"));
-  const [heroExp, setHeroExp] = useState<number>(() => parseInt(localStorage.getItem("rpg_hero_exp") || "0"));
-  const [heroGold, setHeroGold] = useState<number>(() => parseInt(localStorage.getItem("rpg_hero_gold") || "0"));
+  const [heroHp, setHeroHp] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_hero_hp") || "100"); return isNaN(v) ? 100 : v; });
+  const [heroLvl, setHeroLvl] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_hero_lvl") || "1"); return isNaN(v) ? 1 : v; });
+  const [heroExp, setHeroExp] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_hero_exp") || "0"); return isNaN(v) ? 0 : v; });
+  const [heroGold, setHeroGold] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_hero_gold") || "0"); return isNaN(v) ? 0 : v; });
   
-  const [monsterHp, setMonsterHp] = useState<number>(() => parseInt(localStorage.getItem("rpg_monster_hp") || "50"));
-  const [monsterMaxHp, setMonsterMaxHp] = useState<number>(() => parseInt(localStorage.getItem("rpg_monster_max_hp") || "50"));
+  const [monsterHp, setMonsterHp] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_monster_hp") || "50"); return isNaN(v) ? 50 : v; });
+  const [monsterMaxHp, setMonsterMaxHp] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_monster_max_hp") || "50"); return isNaN(v) ? 50 : v; });
   const [monsterName, setMonsterName] = useState<string>(() => localStorage.getItem("rpg_monster_name") || "Quái Vật Lười Biếng");
   const [monsterEmoji, setMonsterEmoji] = useState<string>(() => localStorage.getItem("rpg_monster_emoji") || "🧌");
 
@@ -581,134 +582,6 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
     "Buồn": "bg-indigo-505 text-white",
     "Căng thẳng": "bg-amber-600 text-white shadow-amber-600/20 shadow-md"
   } as any;
-
-  // --- DISCIPLINE GARDEN SYSTEM ---
-  const SHOP_ITEMS = [
-    { id: "pine", name: "Cây Thông Kỷ Luật", emoji: "🌲", cost: { wood: 10, stone: 0, water: 10, coins: 15 }, expReward: 20, desc: "Kiên định, xanh tươi bốn mùa" },
-    { id: "sakura", name: "Cây Anh Đào Tinh Giản", emoji: "🌸", cost: { wood: 15, stone: 0, water: 15, coins: 25 }, expReward: 35, desc: "Aesthetic ngọt ngào tinh khiết" },
-    { id: "sunflower", name: "Hoa Hướng Dương Rực Rỡ", emoji: "🌻", cost: { wood: 0, stone: 0, water: 5, coins: 10 }, expReward: 10, desc: "Luôn hướng về ánh dương rèn luyện" },
-    { id: "cactus", name: "Xương Rồng Sa Mạc", emoji: "🌵", cost: { wood: 0, stone: 5, water: 2, coins: 12 }, expReward: 15, desc: "Sức sống dẻo dai bất diệt" },
-    { id: "cabin", name: "Nhà Tranh Bình Yên", emoji: "🏡", cost: { wood: 30, stone: 20, water: 5, coins: 50 }, expReward: 100, desc: "Nơi trú ngụ sau giờ tập trung cao độ" },
-    { id: "castle", name: "Lâu Đài Bản Lĩnh", emoji: "🏰", cost: { wood: 60, stone: 55, water: 10, coins: 120 }, expReward: 250, desc: "Biểu tượng tối cao của kỉ luật bất dịch", reqLevel: 3 },
-    { id: "windmill", name: "Cối Xay Động Lực", emoji: "🎡", cost: { wood: 25, stone: 25, water: 5, coins: 40 }, expReward: 70, desc: "Vận chuyển năng lượng chuyển động không ngừng" },
-    { id: "fountain", name: "Đài Phun Nước Ý Chí", emoji: "⛲", cost: { wood: 10, stone: 35, water: 20, coins: 60 }, expReward: 120, desc: "Dòng chảy tưới mát tâm hồn kiên cường" }
-  ];
-
-  const handlePlaceItem = (index: number) => {
-    if (!selectedShopItem) {
-      if (gardenGrid[index]) {
-        const item = gardenGrid[index];
-        if (confirm(`Bạn có muốn giải phóng "${item.name}" và nhận lại 50% nguyên liệu?`)) {
-          const refundWood = Math.floor((item.cost.wood || 0) * 0.5);
-          const refundStone = Math.floor((item.cost.stone || 0) * 0.5);
-          const refundWater = Math.floor((item.cost.water || 0) * 0.5);
-          const refundCoins = Math.floor((item.cost.coins || 0) * 0.5);
-
-          setWood(w => w + refundWood);
-          setStone(s => s + refundStone);
-          setWater(wt => wt + refundWater);
-          setCoins(c => c + refundCoins);
-
-          const newGrid = [...gardenGrid];
-          newGrid[index] = null;
-          setGardenGrid(newGrid);
-          showTriggerToast(`🧹 Đã dọn ô đất! Hoàn lại: +${refundWood} Gỗ, +${refundStone} Đá, +${refundCoins} Vàng.`);
-        }
-      } else {
-        showTriggerToast("💡 Hãy chọn vật phẩm trong cửa hàng trước, rồi bấm vào ô đất để xây dựng hoặc trồng cây!");
-      }
-      return;
-    }
-
-    const item = selectedShopItem;
-    if (item.reqLevel && gardenLvl < item.reqLevel) {
-      showTriggerToast(`⚠️ Cần Đồi Kỷ Luật đạt Cấp ${item.reqLevel} để xây dựng công trình này!`);
-      return;
-    }
-
-    if (wood < (item.cost.wood || 0)) {
-      showTriggerToast(`❌ Không đủ Gỗ 🪵! Cần ${item.cost.wood} gỗ.`);
-      return;
-    }
-    if (stone < (item.cost.stone || 0)) {
-      showTriggerToast(`❌ Không đủ Đá 🪨! Cần ${item.cost.stone} đá.`);
-      return;
-    }
-    if (water < (item.cost.water || 0)) {
-      showTriggerToast(`❌ Không đủ Nước 💧! Cần ${item.cost.water} nước.`);
-      return;
-    }
-    if (coins < (item.cost.coins || 0)) {
-      showTriggerToast(`❌ Không đủ Vàng 🪙! Cần ${item.cost.coins} vàng.`);
-      return;
-    }
-
-    setWood(w => w - (item.cost.wood || 0));
-    setStone(s => s - (item.cost.stone || 0));
-    setWater(wt => wt - (item.cost.water || 0));
-    setCoins(c => c - (item.cost.coins || 0));
-
-    const newGrid = [...gardenGrid];
-    newGrid[index] = { ...item, placedAt: new Date().toISOString() };
-    setGardenGrid(newGrid);
-
-    setGardenExp(e => {
-      let nextExp = e + item.expReward;
-      let nextLvl = gardenLvl;
-      while (nextExp >= nextLvl * 100) {
-        nextExp -= nextLvl * 100;
-        nextLvl += 1;
-        setTimeout(() => {
-          showTriggerToast(`🎉 Chúc mừng! Đồi Kỷ Luật của bạn đã tăng lên Cấp ${nextLvl}!`);
-        }, 500);
-      }
-      setGardenLvl(nextLvl);
-      return nextExp;
-    });
-
-    showTriggerToast(`🍀 Bạn đã tạo thành công "${item.name}"! +${item.expReward} EXP.`);
-    setSelectedShopItem(null); 
-  };
-
-  const handleWatering = () => {
-    const now = new Date();
-    if (lastWateredTime) {
-      const last = new Date(lastWateredTime);
-      const diffHrs = (now.getTime() - last.getTime()) / (1000 * 60 * 60);
-      if (diffHrs < 4) {
-        const minLeft = Math.ceil((4 - diffHrs) * 60);
-        showTriggerToast(`⏳ Hoa màu đang phát sực tốt! Đồi kỷ luật đã đủ nước ẩm rồi. Hãy quay lại sau ${minLeft} phút nữa nhé.`);
-        return;
-      }
-    }
-
-    setWater(w => w + 20);
-    setWood(w => w + 10);
-    setStone(s => s + 8);
-    setCoins(c => c + 15);
-    setLastWateredTime(now.toISOString());
-    localStorage.setItem("discipline_garden_last_watered", now.toISOString());
-
-    setGardenExp(e => {
-      let nextExp = e + 25;
-      let nextLvl = gardenLvl;
-      while (nextExp >= nextLvl * 100) {
-        nextExp -= nextLvl * 100;
-        nextLvl += 1;
-      }
-      setGardenLvl(nextLvl);
-      return nextExp;
-    });
-
-    showTriggerToast(`💧 Chăm sóc vườn thành công! Nhận: +20 Nước, +10 Gỗ, +8 Đá, +15 Vàng, +25 EXP!`);
-  };
-
-  const handleResetGarden = () => {
-    if (confirm("🚨 Bạn có chắc muốn đặt lại toàn bộ Đồi Kỷ Luật? Mọi cây trồng và nhà cửa của bạn sẽ biến mất. (Cấp độ và tài nguyên vẫn giữ nguyên)")) {
-      setGardenGrid(Array(12).fill(null));
-      showTriggerToast("🧹 Đồi kỷ luật đã được dọn sạch về trạng thái ban đầu!");
-    }
-  };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-4 py-6 md:px-8 font-sans" id="dashboard">
