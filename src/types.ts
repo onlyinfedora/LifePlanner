@@ -29,6 +29,7 @@ export interface Task {
   createdAt: string;
   completedAt?: string;
   failedAt?: string;
+  completionImage?: string; // Image base64 string or url
 }
 
 export interface TaskRecurrence {

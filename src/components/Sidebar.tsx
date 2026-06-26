@@ -10,14 +10,18 @@ import {
   ChevronLeft, 
   ChevronRight, 
   Menu, 
-  X
+  X,
+  Compass,
+  Timer,
+  BookOpen,
+  PlayCircle
 } from "lucide-react";
 import { auth } from "../services/firebase";
 import { signOut } from "firebase/auth";
 import { THEME_PRESETS, VisualStyleTheme } from "../utils/theme";
 import { TRANSLATIONS } from "../utils/translation";
 
-type ViewType = "home" | "plans" | "calendar" | "statistics" | "profile" | "settings";
+type ViewType = "home" | "plans" | "calendar" | "statistics" | "profile" | "settings" | "replay";
 
 interface SidebarProps {
   currentView: ViewType;
@@ -49,6 +53,7 @@ export default function Sidebar({
     { id: "statistics", label: t.navStats, icon: BarChart3 },
     { id: "profile", label: t.navProfile, icon: UserCircle },
     { id: "settings", label: t.navSettings, icon: Settings },
+    { id: "replay", label: `${new Date().getFullYear()} Replay`, icon: PlayCircle },
   ] as const;
 
   const handleSignOut = async () => {
@@ -72,7 +77,9 @@ export default function Sidebar({
       {/* Mobile Top Bar */}
       <div className={`lg:hidden border-b h-16 px-4 flex items-center justify-between sticky top-0 z-40 w-full ${activePreset.sidebarBg}`} id="mobile-topbar">
         <div className="flex items-center gap-2">
-          <div className={`w-8 h-8 rounded-lg bg-gradient-to-tr ${activePreset.gradient} flex items-center justify-center text-white font-bold text-sm`}> L </div>
+          <div className={`w-8 h-8 rounded-lg bg-gradient-to-tr ${activePreset.gradient} flex items-center justify-center text-white font-bold text-sm`}>
+            <Compass className="w-4 h-4" />
+          </div>
           <span className={`font-black text-lg ${activePreset.textHeading}`}>LifePlanner</span>
         </div>
         <button
@@ -168,7 +175,7 @@ export default function Sidebar({
           <div className="h-20 border-b border-slate-100 dark:border-slate-800 px-6 flex items-center justify-between">
             <div className="flex items-center gap-3 overflow-hidden">
               <div className={`w-9 h-9 rounded-xl bg-gradient-to-tr ${activePreset.gradient} flex items-center justify-center text-white font-black text-lg flex-shrink-0 shadow-lg`}>
-                L
+                <Compass className="w-5 h-5" />
               </div>
               {!collapsed && (
                 <span className={`font-black text-xl tracking-tight ${activePreset.textHeading}`}>LifePlanner</span>

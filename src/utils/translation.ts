@@ -12,6 +12,8 @@ export const TRANSLATIONS = {
     // Sidebar Navigation
     navHome: "Tổng Quan",
     navPlans: "Kế Hoạch",
+    navFocus: "Tập Trung",
+    navNotes: "Ghi Chú",
     navCalendar: "Lịch Biểu",
     navStats: "Thống Kê",
     navProfile: "Hồ Sơ",
@@ -181,6 +183,8 @@ export const TRANSLATIONS = {
     // Sidebar Navigation
     navHome: "Dashboard",
     navPlans: "My Plans",
+    navFocus: "Focus Timer",
+    navNotes: "Notes",
     navCalendar: "Calendar",
     navStats: "Analytics",
     navProfile: "My Profile",

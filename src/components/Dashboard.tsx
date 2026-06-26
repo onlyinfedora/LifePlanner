@@ -28,8 +28,7 @@ import {
   Sprout,
   Info,
   Trophy,
-  Droplet,
-  Sword
+  Droplet
 } from "lucide-react";
 import { convertSolarToLunar, getHolidaysForDay } from "../utils/lunarCalendar";
 import { showBrowserNotification } from "../services/notification";
@@ -69,127 +68,6 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
   const [quote, setQuote] = useState(DECORATIVE_QUOTES[0]);
   const [moodTab, setMoodTab] = useState<"7days" | "30days">("7days");
   const [successToast, setSuccessToast] = useState<string | null>(null);
-
-  // RPG Hero Game States
-  const [heroHp, setHeroHp] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_hero_hp") || "100"); return isNaN(v) ? 100 : v; });
-  const [heroLvl, setHeroLvl] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_hero_lvl") || "1"); return isNaN(v) ? 1 : v; });
-  const [heroExp, setHeroExp] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_hero_exp") || "0"); return isNaN(v) ? 0 : v; });
-  const [heroGold, setHeroGold] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_hero_gold") || "0"); return isNaN(v) ? 0 : v; });
-  
-  const [monsterHp, setMonsterHp] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_monster_hp") || "50"); return isNaN(v) ? 50 : v; });
-  const [monsterMaxHp, setMonsterMaxHp] = useState<number>(() => { const v = parseInt(localStorage.getItem("rpg_monster_max_hp") || "50"); return isNaN(v) ? 50 : v; });
-  const [monsterName, setMonsterName] = useState<string>(() => localStorage.getItem("rpg_monster_name") || "Quái Vật Lười Biếng");
-  const [monsterEmoji, setMonsterEmoji] = useState<string>(() => localStorage.getItem("rpg_monster_emoji") || "🧌");
-
-  // Track rewarded task IDs in localStorage to avoid double-claiming rewards
-  const [rewardedTaskIds, setRewardedTaskIds] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem("discipline_rewarded_task_ids");
-      return stored ? JSON.parse(stored) : [];
-    } catch (e) {
-      return [];
-    }
-  });
-
-  // Automatically save RPG state
-  useEffect(() => {
-    localStorage.setItem("rpg_hero_hp", heroHp.toString());
-    localStorage.setItem("rpg_hero_lvl", heroLvl.toString());
-    localStorage.setItem("rpg_hero_exp", heroExp.toString());
-    localStorage.setItem("rpg_hero_gold", heroGold.toString());
-    localStorage.setItem("rpg_monster_hp", monsterHp.toString());
-    localStorage.setItem("rpg_monster_max_hp", monsterMaxHp.toString());
-    localStorage.setItem("rpg_monster_name", monsterName);
-    localStorage.setItem("rpg_monster_emoji", monsterEmoji);
-    localStorage.setItem("discipline_rewarded_task_ids", JSON.stringify(rewardedTaskIds));
-  }, [heroHp, heroLvl, heroExp, heroGold, monsterHp, monsterMaxHp, monsterName, monsterEmoji, rewardedTaskIds]);
-
-  const MONSTERS = [
-    { name: "Quái Vật Lười Biếng", emoji: "🧌" },
-    { name: "Trì Hoãn Đại Vương", emoji: "🐌" },
-    { name: "Ác Quỷ Mất Tập Trung", emoji: "🦇" },
-    { name: "Bóng Ma Tiêu Cực", emoji: "👻" },
-    { name: "Rồng Sợ Hãi", emoji: "🐉" },
-  ];
-
-  const spawnNewMonster = (lvl: number) => {
-    const newMaxHp = 50 + (lvl - 1) * 20;
-    const randMonster = MONSTERS[Math.floor(Math.random() * MONSTERS.length)];
-    setMonsterMaxHp(newMaxHp);
-    setMonsterHp(newMaxHp);
-    setMonsterName(randMonster.name);
-    setMonsterEmoji(randMonster.emoji);
-  };
-
-  // Synchronize completing tasks with RPG combat
-  useEffect(() => {
-    if (!tasks || tasks.length === 0) return;
-
-    const hasInitialized = localStorage.getItem("discipline_rewarded_task_ids") !== null;
-    const completedTasks = tasks.filter(t => t.completed);
-
-    if (!hasInitialized) {
-      // First time initializing: mark all existing completed tasks as rewarded
-      const existingCompletedIds = completedTasks.map(t => t.id);
-      setRewardedTaskIds(existingCompletedIds);
-      localStorage.setItem("discipline_rewarded_task_ids", JSON.stringify(existingCompletedIds));
-      return;
-    }
-
-    // Find completed tasks that haven't been rewarded yet
-    const unrewarded = completedTasks.filter(t => !rewardedTaskIds.includes(t.id));
-    if (unrewarded.length > 0) {
-      const diff = unrewarded.length;
-      
-      // Calculate combat
-      const damage = diff * 25;
-      const goldGained = diff * 15;
-      const expGained = diff * 35;
-
-      let newMonsterHp = monsterHp - damage;
-      let newHeroGold = heroGold + goldGained;
-      let newHeroExp = heroExp + expGained;
-      let newHeroLvl = heroLvl;
-
-      let killedMonster = false;
-      if (newMonsterHp <= 0) {
-        killedMonster = true;
-        newHeroGold += 50; // Boss kill bonus
-        newHeroExp += 50;
-      }
-
-      // Level up logic
-      while (newHeroExp >= newHeroLvl * 100) {
-        newHeroExp -= newHeroLvl * 100;
-        newHeroLvl += 1;
-        setHeroHp(100); // Heal on level up
-        setTimeout(() => {
-          showTriggerToast(`🎉 Thăng cấp! Anh hùng của bạn đã đạt cấp ${newHeroLvl}!`);
-        }, 600);
-      }
-
-      setHeroExp(newHeroExp);
-      setHeroLvl(newHeroLvl);
-      setHeroGold(newHeroGold);
-
-      if (killedMonster) {
-        showTriggerToast(`⚔️ Tiêu diệt quái vật! Nhận ${goldGained + 50} Vàng và ${expGained + 50} EXP!`);
-        spawnNewMonster(newHeroLvl);
-      } else {
-        setMonsterHp(newMonsterHp);
-        showTriggerToast(`⚔️ Tấn công quái vật! Gây ${damage} sát thương. Nhận ${goldGained} Vàng!`);
-      }
-
-      // Update rewarded task IDs
-      setRewardedTaskIds(prev => {
-        const next = [...prev];
-        unrewarded.forEach(t => {
-          if (!next.includes(t.id)) next.push(t.id);
-        });
-        return next;
-      });
-    }
-  }, [tasks, rewardedTaskIds, monsterHp, heroGold, heroExp, heroLvl]);
 
   // Weather API states
   const [weatherData, setWeatherData] = useState<{
@@ -747,66 +625,7 @@ export default function Dashboard({ userProfile, tasks, onAddTask, onNavigate, l
         </div>
 
       </div>
-      {/* 5. Interactive Gamification System: RPG Hero Journey */}
-      <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 p-6 rounded-3xl shadow-sm" id="widget-rpg-journey">
-        
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between border-b border-indigo-100/30 dark:border-slate-700/60 pb-4 mb-5 gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Sword className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-              <span className="text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Hành Trình Anh Hùng</span>
-            </div>
-            <h3 className="text-base font-bold text-slate-800 dark:text-white mt-1">Đánh Bại Lười Biếng</h3>
-            <p className="text-xs text-slate-500 mt-1 dark:text-slate-400">Hoàn thành kế hoạch thực tế để gây sát thương, nhận vàng và thăng cấp!</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Hero Section */}
-          <div className="bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100/50 dark:border-indigo-900/40 p-4 rounded-3xl flex items-center justify-between shadow-inner">
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-indigo-200 dark:bg-indigo-800 flex items-center justify-center text-3xl shadow-md border-2 border-indigo-300 dark:border-indigo-700">
-                🛡️
-              </div>
-              <div>
-                <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-0.5">Anh Hùng</p>
-                <p className="text-sm font-bold text-slate-800 dark:text-white leading-tight">{userProfile?.fullName || "Bạn"}</p>
-                <div className="flex items-center gap-2 mt-1.5">
-                  <span className="text-[10px] font-black bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded uppercase">Lv. {heroLvl}</span>
-                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">🪙 {heroGold}</span>
-                </div>
-              </div>
-            </div>
-            <div className="text-right w-1/3">
-              <div className="mb-1 text-[9px] font-bold text-indigo-600 dark:text-indigo-400">{heroExp} / {heroLvl * 100} EXP</div>
-              <div className="w-full bg-indigo-100 dark:bg-indigo-900/60 rounded-full h-1.5">
-                <div className="bg-indigo-500 h-1.5 rounded-full transition-all duration-300" style={{ width: `${Math.min(100, (heroExp / (heroLvl * 100)) * 100)}%` }} />
-              </div>
-            </div>
-          </div>
-
-          {/* Monster Section */}
-          <div className="bg-rose-50/50 dark:bg-rose-950/20 border border-rose-100/50 dark:border-rose-900/40 p-4 rounded-3xl flex items-center justify-between shadow-inner">
-            <div className="text-left w-1/3">
-              <div className="mb-1 text-[9px] font-bold text-rose-600 dark:text-rose-400">{monsterHp} / {monsterMaxHp} HP</div>
-              <div className="w-full bg-rose-100 dark:bg-rose-900/60 rounded-full h-1.5 flex justify-end">
-                <div className="bg-rose-500 h-1.5 rounded-full transition-all duration-300" style={{ width: `${Math.min(100, Math.max(0, (monsterHp / monsterMaxHp) * 100))}%` }} />
-              </div>
-            </div>
-            <div className="flex items-center gap-4 flex-row-reverse">
-              <div className="w-16 h-16 rounded-2xl bg-rose-200 dark:bg-rose-900 flex items-center justify-center text-4xl shadow-md border-2 border-rose-300 dark:border-rose-700 animate-bounce" style={{ animationDuration: "2s" }}>
-                {monsterEmoji}
-              </div>
-              <div className="text-right">
-                <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest mb-0.5">Kẻ Thù</p>
-                <p className="text-sm font-bold text-slate-800 dark:text-white leading-tight">{monsterName}</p>
-                <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400 mt-1">Đang tấn công!</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
+      
       {/* 3. Stat Counts Metrics Grid row (7 metrics) */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4" id="stats-grid">
         

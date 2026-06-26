@@ -17,6 +17,8 @@ import { Task } from "../types";
 import { motion, AnimatePresence } from "motion/react";
 import { TRANSLATIONS } from "../utils/translation";
 import { THEME_PRESETS, VisualStyleTheme } from "../utils/theme";
+import ExcelJS from "exceljs";
+import { saveAs } from "file-saver";
 
 interface SettingsProps {
   tasks: Task[];
@@ -67,56 +69,38 @@ export default function Settings({
   const activeStyle = THEME_PRESETS[currentTheme] || THEME_PRESETS["indigo-modern"];
 
   // Custom Excel spreadsheet exporter with full CSS styling tables
-  const handleExportExcelCSV = () => {
+  const handleExportExcelCSV = async () => {
     try {
-      let html = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-          <meta charset="utf-8">
-          <style>
-            body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background-color: #f8fafc; margin: 20px; }
-            h1 { color: #4338ca; font-size: 22px; margin-bottom: 5px; font-weight: bold; font-family: sans-serif; }
-            p { color: #64748b; font-size: 12px; margin-top: 0; margin-bottom: 20px; }
-            table { border-collapse: collapse; width: 100%; border: 1px solid #cbd5e1; font-family: sans-serif; }
-            th { background-color: #4f46e5; color: #ffffff; font-weight: bold; font-size: 12px; padding: 12px 14px; text-align: left; border: 1px solid #cbd5e1; }
-            td { padding: 10px 14px; font-size: 11px; border: 1px solid #e2e8f0; color: #334155; }
-            tr:nth-child(even) { background-color: #f8fafc; }
-            .badge { padding: 4px 8px; border-radius: 6px; font-weight: bold; font-size: 10px; display: inline-block; text-align: center; }
-            .badge-urgent { background-color: #fee2e2; color: #991b1b; }
-            .badge-important { background-color: #fef3c7; color: #92400e; }
-            .badge-normal { background-color: #eff6ff; color: #1e40af; }
-            .badge-low { background-color: #f1f5f9; color: #475569; }
-            .badge-done { background-color: #dcfce7; color: #166534; }
-            .badge-pending { background-color: #eff6ff; color: #1e40af; }
-            .badge-failed { background-color: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
-            .badge-expired { background-color: #fef3c7; color: #d97706; border: 1px solid #fde68a; }
-          </style>
-        </head>
-        <body>
-          <h1>LifePlanner - ${t.navPlans}</h1>
-          <p>${t.profileSubtitle} | ${new Date().toLocaleDateString("vi-VN")} ${new Date().toLocaleTimeString("vi-VN")}</p>
-          <table>
-            <thead>
-              <tr>
-                <th style="background-color: #4338ca; color: #ffffff;">${t.planTitleLabel.replace("*", "")}</th>
-                <th style="background-color: #4338ca; color: #ffffff;">${t.planDetailsLabel}</th>
-                <th style="background-color: #4338ca; color: #ffffff;">${t.categoryLabel}</th>
-                <th style="background-color: #4338ca; color: #ffffff;">${t.priorityLabel}</th>
-                <th style="background-color: #4338ca; color: #ffffff;">Thời gian bắt đầu</th>
-                <th style="background-color: #4338ca; color: #ffffff;">Thời gian kết thúc</th>
-                <th style="background-color: #4338ca; color: #ffffff;">Trạng thái</th>
-              </tr>
-            </thead>
-            <tbody>
-      `;
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet(t.navPlans);
 
-      tasks.forEach(task => {
-        let priorityClass = "badge-normal";
-        if (task.priority === "Khẩn cấp") priorityClass = "badge-urgent";
-        else if (task.priority === "Quan trọng") priorityClass = "badge-important";
-        else if (task.priority === "Thấp") priorityClass = "badge-low";
+      // Title
+      worksheet.mergeCells('A1', 'F1');
+      const titleCell = worksheet.getCell('A1');
+      titleCell.value = `LifePlanner - ${t.navPlans}`;
+      titleCell.font = { name: 'Segoe UI', size: 28, bold: true, color: { argb: 'FF4338CA' } };
+      titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
 
-        // Calculate expired state
+      // Subtitle
+      worksheet.mergeCells('A2', 'F2');
+      const subtitleCell = worksheet.getCell('A2');
+      subtitleCell.value = `${t.profileSubtitle} | ${new Date().toLocaleDateString("vi-VN")} ${new Date().toLocaleTimeString("vi-VN")}`;
+      subtitleCell.font = { name: 'Segoe UI', size: 16, color: { argb: 'FF64748B' } };
+      subtitleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+
+      worksheet.addRow([]); // Empty row
+
+      // Table Headers
+      const headers = [
+        t.planTitleLabel.replace("*", ""),
+        t.categoryLabel,
+        t.priorityLabel,
+        language === "vi" ? "Thời gian bắt đầu" : "Start Time",
+        language === "vi" ? "Thời gian kết thúc" : "End Time",
+        language === "vi" ? "Trạng thái" : "Status"
+      ];
+      
+      const tableData = tasks.map(task => {
         const endStr = `${task.endDate}T${task.endTime || "23:59"}:00`;
         const isExpired = !task.completed && !task.failed && (new Date(endStr).getTime() < new Date().getTime());
 
@@ -127,45 +111,137 @@ export default function Settings({
             : isExpired
               ? (language === "vi" ? "Đã quá hạn (Khóa)" : "Overdue (Locked)")
               : t.pendingStatus;
-
-        const statusClass = task.completed 
-          ? "badge-done" 
-          : task.failed 
-            ? "badge-failed" 
-            : isExpired
-              ? "badge-expired"
-              : "badge-pending";
-
-        html += `
-          <tr>
-            <td style="font-weight: bold; color: #0f172a;">${task.title}</td>
-            <td style="color: #64748b;">${task.details || "-"}</td>
-            <td>${task.category}</td>
-            <td><span class="badge ${priorityClass}">${task.priority}</span></td>
-            <td>${task.startDate} ${task.startTime}</td>
-            <td>${task.endDate} ${task.endTime}</td>
-            <td><span class="badge ${statusClass}">${statusLabel}</span></td>
-          </tr>
-        `;
+        return [
+          task.title,
+          task.category,
+          task.priority,
+          `${task.startDate} ${task.startTime}`,
+          `${task.endDate} ${task.endTime}`,
+          statusLabel
+        ];
       });
 
-      html += `
-            </tbody>
-          </table>
-        </body>
-        </html>
-      `;
+      // Add actual Table
+      worksheet.addTable({
+        name: 'PlansTable',
+        ref: 'A4',
+        headerRow: true,
+        totalsRow: false,
+        style: {
+          theme: 'TableStyleMedium2', // Excel standard theme for table
+          showRowStripes: true,
+        },
+        columns: headers.map(header => ({ name: header, filterButton: true })),
+        rows: tableData.length > 0 ? tableData : [['-', '-', '-', '-', '-', '-']], // Excel Table requires at least 1 row
+      });
 
-      const blob = new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `LifePlanner_Report_${new Date().toISOString().split("T")[0]}.xls`;
-      link.click();
-      URL.revokeObjectURL(url);
-      setSuccess(language === "vi" ? "Đã tự động tạo bảng biểu và xuất Excel thành công!" : "Spreadsheet automatically structured and exported to Excel!");
+      // Set column widths
+      worksheet.columns = [
+        { width: 40 },
+        { width: 25 },
+        { width: 25 },
+        { width: 25 },
+        { width: 25 },
+        { width: 30 },
+      ];
+
+      // Format cells to center alignment and bigger font
+      worksheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 4) {
+          row.eachCell(cell => {
+            cell.font = { name: 'Segoe UI', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          });
+        } else if (rowNumber > 4) {
+          row.eachCell(cell => {
+            cell.font = { name: 'Segoe UI', size: 14, color: { argb: 'FF000000' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          });
+        }
+      });
+
+      // Add Summary / Congratulations Sheet
+      const summarySheet = workbook.addWorksheet(language === "vi" ? "Chúc mừng" : "Congratulations");
+      
+      summarySheet.mergeCells('A1', 'E1');
+      const sumTitle = summarySheet.getCell('A1');
+      sumTitle.value = language === "vi" ? `Thành tựu xuất sắc - LifePlanner` : `Great Achievements - LifePlanner`;
+      sumTitle.font = { name: 'Segoe UI', size: 28, bold: true, color: { argb: 'FF4338CA' } };
+      sumTitle.alignment = { vertical: 'middle', horizontal: 'center' };
+
+      const sumHeaders = [
+        t.planTitleLabel.replace("*", ""),
+        t.categoryLabel,
+        language === "vi" ? "Thời gian bắt đầu" : "Start Time",
+        language === "vi" ? "Hoàn thành lúc" : "Completed At",
+        language === "vi" ? "Thời gian đã dùng" : "Time Spent"
+      ];
+
+      const completedTasks = tasks.filter(t => t.completed && t.completedAt);
+      const sumData = completedTasks.map(task => {
+        const start = new Date(`${task.startDate}T${task.startTime || "00:00"}:00`);
+        const end = new Date(task.completedAt!);
+        const diffMs = end.getTime() - start.getTime();
+        const diffHrs = diffMs > 0 ? (diffMs / (1000 * 60 * 60)).toFixed(1) : "0";
+        const diffDays = diffMs > 0 ? (diffMs / (1000 * 60 * 60 * 24)).toFixed(1) : "0";
+
+        const timeSpent = language === "vi" 
+          ? (diffMs > 24 * 60 * 60 * 1000 ? `${diffDays} ngày` : `${diffHrs} giờ`)
+          : (diffMs > 24 * 60 * 60 * 1000 ? `${diffDays} days` : `${diffHrs} hours`);
+
+        return [
+          task.title,
+          task.category,
+          `${task.startDate} ${task.startTime}`,
+          new Date(task.completedAt!).toLocaleString(language === "vi" ? "vi-VN" : "en-US"),
+          timeSpent
+        ];
+      });
+
+      summarySheet.addTable({
+        name: 'SummaryTable',
+        ref: 'A3',
+        headerRow: true,
+        totalsRow: false,
+        style: {
+          theme: 'TableStyleMedium2',
+          showRowStripes: true,
+        },
+        columns: sumHeaders.map(header => ({ name: header, filterButton: true })),
+        rows: sumData.length > 0 ? sumData : [['-', '-', '-', '-', '-']],
+      });
+
+      summarySheet.columns = [
+        { width: 40 },
+        { width: 25 },
+        { width: 25 },
+        { width: 25 },
+        { width: 25 },
+      ];
+
+      summarySheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 3) {
+          row.eachCell(cell => {
+            cell.font = { name: 'Segoe UI', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          });
+        } else if (rowNumber > 3) {
+          row.eachCell(cell => {
+            cell.font = { name: 'Segoe UI', size: 14, color: { argb: 'FF000000' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          });
+        }
+      });
+
+      // Export file
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      saveAs(blob, `LifePlanner_${new Date().getFullYear()}.xlsx`);
+
+      setSuccess(language === "vi" ? "Đã xuất file Excel và tạo bảng thành công!" : "Table successfully formatted and exported to Excel!");
       setTimeout(() => setSuccess(null), 3000);
     } catch (err) {
+      console.error(err);
       setError(language === "vi" ? "Không thể trích xuất dữ liệu Excel." : "Failed to structure spreadsheet layout.");
     }
   };

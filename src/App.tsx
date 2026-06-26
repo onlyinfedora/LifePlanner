@@ -20,13 +20,14 @@ import Statistics from "./components/Statistics";
 import Profile from "./components/Profile";
 import Settings from "./components/Settings";
 import OverdueAlerts from "./components/OverdueAlerts";
+import LifeReplay from "./components/LifeReplay";
 import { THEME_PRESETS, VisualStyleTheme } from "./utils/theme";
 
 export default function App() {
   const [user, setUser] = useState<any>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [currentView, setCurrentView] = useState<"home" | "plans" | "calendar" | "statistics" | "profile" | "settings">("home");
+  const [currentView, setCurrentView] = useState<"home" | "plans" | "calendar" | "statistics" | "profile" | "settings" | "replay">("home");
   const [theme, setTheme] = useState<VisualStyleTheme>("indigo-modern");
   const [language, setLanguage] = useState<"vi" | "en">("vi");
   const [initializing, setInitializing] = useState(true);
@@ -269,6 +270,20 @@ export default function App() {
         return <Statistics tasks={tasks} language={language} theme={theme} />;
       case "profile":
         return <Profile userProfile={userProfile} onRefreshProfile={handleRefreshProfile} language={language} theme={theme} tasks={tasks} />;
+      case "replay":
+        return (
+          <>
+            <Dashboard 
+              userProfile={userProfile} 
+              tasks={tasks} 
+              onAddTask={() => setCurrentView("plans")} 
+              onNavigate={setCurrentView}
+              language={language}
+              theme={theme}
+            />
+            <LifeReplay tasks={tasks} language={language} onClose={() => setCurrentView("home")} />
+          </>
+        );
       case "settings":
         return (
           <Settings 

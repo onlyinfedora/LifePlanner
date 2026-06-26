@@ -21,7 +21,10 @@ import {
   CheckCircle2,
   Undo2,
   Pin,
-  Copy
+  Copy,
+  ImagePlus,
+  Upload,
+  Trophy
 } from "lucide-react";
 import { collection, addDoc, doc, updateDoc, deleteDoc, writeBatch } from "firebase/firestore";
 import { db } from "../services/firebase";
@@ -39,6 +42,7 @@ interface PlansProps {
 export default function Plans({ userProfile, tasks, language = "vi", theme = "indigo-modern" }: PlansProps) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [imageUploadTask, setImageUploadTask] = useState<Task | null>(null);
 
   // Form State
   const [title, setTitle] = useState("");
@@ -68,6 +72,8 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
   const [selectedPriorityFilter, setSelectedPriorityFilter] = useState("all");
   const [selectedStatusFilter, setSelectedStatusFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"date" | "priority" | "category" | "status">("date");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [selectedYear, setSelectedYear] = useState<string>("all");
 
   // Validation feedback
   const [formError, setFormError] = useState<string | null>(null);
@@ -318,9 +324,34 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
       triggerToast(task.completed 
         ? (language === "vi" ? "Đã khôi phục nhiệm vụ về trạng thái Đang Làm" : "Reverted task to active status") 
         : (language === "vi" ? "Chúc mừng bạn đã hoàn thành nhiệm vụ tuyệt vời này!" : "Congratulations on completing this plan!"));
+      
+      if (!task.completed) {
+        setImageUploadTask({ ...task, completed: true });
+      }
     } catch (err) {
       console.error(err);
     }
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !imageUploadTask) return;
+
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const base64String = reader.result as string;
+      try {
+        const taskDoc = doc(db, "tasks", imageUploadTask.id);
+        await updateDoc(taskDoc, {
+          completionImage: base64String
+        });
+        triggerToast(language === "vi" ? "Đã lưu ảnh kỷ niệm thành công!" : "Memory image saved successfully!");
+        setImageUploadTask(null);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleUpdateProgressDirectly = async (task: Task, prg: number) => {
@@ -456,6 +487,11 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
       result = result.filter(t => t.completed === isComp);
     }
 
+    // Year filter
+    if (selectedYear !== "all") {
+      result = result.filter(t => t.startDate.startsWith(selectedYear));
+    }
+
     // Sorting
     result.sort((a, b) => {
       if (a.pinned && !b.pinned) return -1;
@@ -481,6 +517,12 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
   };
 
   const filteredTasks = getFilteredTasks();
+  const ITEMS_PER_PAGE = 20;
+  const totalPages = Math.max(1, Math.ceil(filteredTasks.length / ITEMS_PER_PAGE));
+  const paginatedTasks = filteredTasks.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+
+  // Get unique years from tasks for the year filter
+  const availableYears = Array.from(new Set(tasks.map(t => t.startDate.substring(0, 4)))).sort((a, b) => b.localeCompare(a));
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-4 py-6 md:px-8 font-sans" id="plans-view">
@@ -531,6 +573,16 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
               className="w-full pl-9 pr-4 py-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
+
+          {/* Year Filter */}
+          <select
+            value={selectedYear}
+            onChange={(e) => { setSelectedYear(e.target.value); setCurrentPage(1); }}
+            className="w-full px-3 py-2.5 text-xs border border-slate-200 dark:border-slate-700 bg-transparent rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="all">{language === "vi" ? "Tất cả các năm" : "All Years"}</option>
+            {availableYears.map(year => <option key={year} value={year}>{year}</option>)}
+          </select>
 
           {/* Category Filter */}
           <select
@@ -599,8 +651,8 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
 
       {/* Main Task Entries list */}
       <div className="space-y-3" id="task-list">
-        {filteredTasks.length > 0 ? (
-          filteredTasks.map((t) => (
+        {paginatedTasks.length > 0 ? (
+          paginatedTasks.map((t) => (
             <div 
               key={t.id} 
               className={`p-4 md:p-5 rounded-2xl border bg-white dark:bg-slate-800 transition-all duration-200 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs ${
@@ -816,6 +868,13 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
               {/* Manipulation controls (Edit, Delete, Pin, Duplicate) */}
               <div className="flex items-center justify-end gap-2 border-t md:border-t-0 border-slate-50 dark:border-slate-700/60 pt-3 md:pt-0">
                 <button
+                  onClick={() => setImageUploadTask(t)}
+                  className="p-2 border border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl cursor-pointer"
+                  title="Thêm ảnh kỷ niệm"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                </button>
+                <button
                   onClick={() => handleTogglePin(t)}
                   className={`p-2 border border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl cursor-pointer ${
                     t.pinned ? "text-amber-500 bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800" : ""
@@ -866,6 +925,29 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
           </div>
         )}
       </div>
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-4 mt-8">
+          <button
+            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            disabled={currentPage === 1}
+            className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50 font-bold text-sm"
+          >
+            {language === "vi" ? "Trước" : "Prev"}
+          </button>
+          <span className="text-sm font-bold text-slate-500">
+            {currentPage} / {totalPages}
+          </span>
+          <button
+            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages}
+            className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50 font-bold text-sm"
+          >
+            {language === "vi" ? "Tiếp" : "Next"}
+          </button>
+        </div>
+      )}
 
       {/* Structured Modal Dialog for Task Insertion/Modification */}
       <AnimatePresence>
@@ -1086,6 +1168,52 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
                 </div>
 
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Memory Image Upload Modal */}
+      <AnimatePresence>
+        {imageUploadTask && (
+          <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0 }} 
+              animate={{ scale: 1, opacity: 1 }} 
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white dark:bg-slate-900 rounded-3xl p-6 w-full max-w-md shadow-2xl border border-slate-100 dark:border-slate-800"
+            >
+              <div className="flex justify-between items-center mb-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900/50 flex items-center justify-center">
+                    <Trophy className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                  </div>
+                  <h3 className="text-base font-black text-slate-800 dark:text-white">
+                    {language === "vi" ? "Chúc mừng bạn!" : "Congratulations!"}
+                  </h3>
+                </div>
+                <button onClick={() => setImageUploadTask(null)} className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <p className="text-sm text-slate-600 dark:text-slate-300 mb-6">
+                {language === "vi" 
+                  ? `Bạn đã hoàn thành: "${imageUploadTask.title}". Bạn có muốn tải lên một bức ảnh kỷ niệm để lưu lại cho ${new Date().getFullYear()} Replay cuối năm không?`
+                  : `You completed: "${imageUploadTask.title}". Would you like to upload a memory photo to save for your end of year Replay?`}
+              </p>
+
+              <div className="flex flex-col gap-4">
+                <label className="w-full flex items-center justify-center gap-2 py-3.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 rounded-xl border border-indigo-200 dark:border-indigo-500/30 cursor-pointer transition-colors font-bold text-sm">
+                  <ImagePlus className="w-5 h-5" />
+                  {language === "vi" ? "Chọn ảnh kỷ niệm" : "Choose Photo"}
+                  <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                </label>
+                
+                <button onClick={() => setImageUploadTask(null)} className="w-full py-3.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl font-bold text-sm transition-colors cursor-pointer">
+                  {language === "vi" ? "Bỏ qua lần này" : "Skip for now"}
+                </button>
+              </div>
             </motion.div>
           </div>
         )}
