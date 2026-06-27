@@ -338,18 +338,43 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
     if (!file || !imageUploadTask) return;
 
     const reader = new FileReader();
-    reader.onloadend = async () => {
-      const base64String = reader.result as string;
-      try {
-        const taskDoc = doc(db, "tasks", imageUploadTask.id);
-        await updateDoc(taskDoc, {
-          completionImage: base64String
-        });
-        triggerToast(language === "vi" ? "Đã lưu ảnh kỷ niệm thành công!" : "Memory image saved successfully!");
-        setImageUploadTask(null);
-      } catch (err) {
-        console.error(err);
-      }
+    reader.onloadend = () => {
+      const img = new Image();
+      img.onload = async () => {
+        const canvas = document.createElement("canvas");
+        let width = img.width;
+        let height = img.height;
+        
+        const MAX_DIMENSION = 1600;
+        if (width > height && width > MAX_DIMENSION) {
+          height *= MAX_DIMENSION / width;
+          width = MAX_DIMENSION;
+        } else if (height > MAX_DIMENSION) {
+          width *= MAX_DIMENSION / height;
+          height = MAX_DIMENSION;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const compressedBase64 = canvas.toDataURL("image/jpeg", 0.6);
+
+        try {
+          const taskDoc = doc(db, "tasks", imageUploadTask.id);
+          await updateDoc(taskDoc, {
+            completionImage: compressedBase64
+          });
+          triggerToast(language === "vi" ? "Đã lưu ảnh kỷ niệm thành công!" : "Memory image saved successfully!");
+          setImageUploadTask(null);
+        } catch (err) {
+          console.error(err);
+          triggerToast(language === "vi" ? "Lỗi: Không thể lưu ảnh." : "Error: Cannot save image.");
+        }
+      };
+      img.src = reader.result as string;
     };
     reader.readAsDataURL(file);
   };
@@ -666,7 +691,7 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
               <div className="flex items-start gap-4 flex-1">
                 
                 {/* Complete & Failed Status Checkboxes Container */}
-                <div className="flex flex-col sm:flex-row items-center gap-1.5 mt-1" id={`task-status-box-${t.id}`}>
+                <div className="flex flex-row items-center gap-2 mt-1 flex-shrink-0" id={`task-status-box-${t.id}`}>
                   {/* Complete Checkbox */}
                   <button
                     onClick={() => handleToggleComplete(t)}
@@ -706,7 +731,7 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
                   </button>
                 </div>
 
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     {t.pinned && (
                       <span className="text-amber-500" title="Đã ghim">
@@ -800,8 +825,8 @@ export default function Plans({ userProfile, tasks, language = "vi", theme = "in
                     </div>
                     {/* Quick percentage adjustment buttons */}
                     {!t.completed && !t.failed && (
-                      <div className="flex items-center gap-1.5 mt-1 select-none">
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold uppercase mr-1">Đặt tiến độ:</span>
+                      <div className="flex items-center flex-wrap gap-1.5 mt-2 select-none">
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-extrabold uppercase mr-1 w-full sm:w-auto">Đặt tiến độ:</span>
                         {[0, 25, 50, 75, 100].map((prg) => (
                           <button
                             key={prg}

@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { doc, onSnapshot, collection, query, where, addDoc, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, collection, query, where, addDoc, setDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "./services/firebase";
 import { Task, UserProfile } from "./types";
 import { requestNotificationPermission, showBrowserNotification } from "./services/notification";
@@ -125,6 +125,34 @@ export default function App() {
       requestNotificationPermission();
     }
   }, [user]);
+
+  // 4.5. Cleanup old memory images for the new year (2027)
+  useEffect(() => {
+    if (!user || tasks.length === 0) return;
+    
+    const cleanedFlag = sessionStorage.getItem("hasCleanedUp2027");
+    if (cleanedFlag === "true") return;
+    
+    const runCleanup = async () => {
+      const today = new Date();
+      if (today >= new Date("2027-01-02T00:00:00")) {
+        const batchUpdates = tasks.filter(t => t.completionImage && t.completedAt && t.completedAt.startsWith("2026"));
+        if (batchUpdates.length > 0) {
+          for (const t of batchUpdates) {
+             try {
+               const taskRef = doc(db, "tasks", t.id);
+               await updateDoc(taskRef, { completionImage: null });
+             } catch (e) {
+               console.error("Cleanup error:", e);
+             }
+          }
+        }
+      }
+      sessionStorage.setItem("hasCleanedUp2027", "true");
+    };
+    
+    runCleanup();
+  }, [user, tasks.length > 0]);
 
   // 5. Precise time reminder checking (runs every 15 seconds)
   useEffect(() => {
